@@ -1,7 +1,14 @@
 import React from 'react';
-import { GestureResponderEvent, StyleSheet, View } from 'react-native';
+import {
+  Animated,
+  GestureResponderEvent,
+  PanResponder,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { statusToShortString, statusToString } from '@/api/status';
+import { availableEpisodeCount } from '@/api/tenrai';
 import { LibraryItem } from '@/api/types';
 import { AppIcon, IconName } from '@/components/ui/app-icons';
 import { AppText } from '@/components/ui/app-text';
@@ -25,6 +32,94 @@ export interface ItemActions {
   onWatchedDialog: (item: LibraryItem) => void;
   onInc: (item: LibraryItem) => void;
   onDec: (item: LibraryItem) => void;
+}
+
+export function SwipeableCard({
+  item,
+  actions,
+  children,
+}: {
+  item: LibraryItem;
+  actions: ItemActions;
+  children: React.ReactNode;
+}) {
+  const theme = useTheme();
+  const translation = React.useMemo(() => new Animated.Value(0), []);
+  const progressToAdd = translation.interpolate({
+    inputRange: [-100, -24, 0],
+    outputRange: [1, 0, 0],
+    extrapolate: 'clamp',
+  });
+  const progressToRemove = translation.interpolate({
+    inputRange: [0, 24, 100],
+    outputRange: [0, 0, 1],
+    extrapolate: 'clamp',
+  });
+  const responder = React.useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          Boolean(item.inList) &&
+          Math.abs(gesture.dx) > 12 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3,
+        onPanResponderMove: (_, gesture) => translation.setValue(gesture.dx),
+        onPanResponderRelease: (_, gesture) => {
+          if (gesture.dx < -64) {
+            const total = item.kind === 'anime' ? item.episodes : item.chapters;
+            if (!total || (item.myProgress ?? 0) < total) actions.onInc(item);
+          } else if (gesture.dx > 64 && (item.myProgress ?? 0) > 0) {
+            actions.onDec(item);
+          }
+          Animated.spring(translation, {
+            toValue: 0,
+            useNativeDriver: true,
+            friction: 7,
+            tension: 90,
+          }).start();
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(translation, { toValue: 0, useNativeDriver: true }).start();
+        },
+      }),
+    [actions, item, translation]
+  );
+
+  return (
+    <View style={styles.swipeContainer}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Animated.View
+          style={[
+            styles.swipeHint,
+            styles.swipeHintRight,
+            { backgroundColor: theme.accentDark, opacity: progressToAdd },
+          ]}
+        >
+          <AppIcon name="add" size={28} color="#fff" />
+          <AppText size={theme.fontSize.small} weight="medium" color="#fff">
+            +1
+          </AppText>
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.swipeHint,
+            styles.swipeHintLeft,
+            { backgroundColor: theme.brush.settingsSubtitle, opacity: progressToRemove },
+          ]}
+        >
+          <AppIcon name="minus" size={28} color="#fff" />
+          <AppText size={theme.fontSize.small} weight="medium" color="#fff">
+            -1
+          </AppText>
+        </Animated.View>
+      </View>
+      <Animated.View
+        {...responder.panHandlers}
+        style={{ transform: [{ translateX: translation }] }}
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -106,6 +201,42 @@ function PriorityRibbon({ priority }: { priority?: number }) {
   );
 }
 
+function EpisodeCount({ item }: { item: LibraryItem }) {
+  const theme = useTheme();
+  const [fetchedCount, setFetchedCount] = React.useState<{ id: number; count: number | null } | null>(null);
+
+  React.useEffect(() => {
+    const status = item.entryStatus?.toLowerCase().replace(/_/g, ' ');
+    if (item.kind !== 'anime' || item.availableCount != null || status !== 'currently airing') return;
+
+    let active = true;
+    availableEpisodeCount(item.id)
+      .then((count) => {
+        if (active) setFetchedCount({ id: item.id, count });
+      })
+      .catch((cause) => {
+        if (!active) return;
+        setFetchedCount({ id: item.id, count: null });
+        console.warn(`Unable to load released episode count for anime ${item.id}.`, cause);
+      });
+    return () => {
+      active = false;
+    };
+  }, [item.availableCount, item.entryStatus, item.id, item.kind]);
+
+  const count = item.availableCount ?? (fetchedCount?.id === item.id ? fetchedCount.count : null) ?? '?';
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.episodeCount, { backgroundColor: SEMANTIC.opaqueTextView }]}>
+      <AppText size={theme.fontSize.small} weight="medium" color="#fff">
+        {`${count} ${item.kind === 'anime' ? 'EP' : 'CH'}`}
+      </AppText>
+    </View>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Detailed list row — AnimeListItem.xml (170dp)                       */
 /* ------------------------------------------------------------------ */
@@ -136,6 +267,7 @@ export function ListRow({ item, actions }: { item: LibraryItem; actions: ItemAct
           {/* Image column (116dp) */}
           <View style={styles.listImageCol}>
             <RemoteImage uri={item.imageUrl} style={StyleSheet.absoluteFill} />
+            <EpisodeCount item={item} />
             {!inList ? (
               <Ripple onPress={() => actions.onAdd(item)} style={styles.addBtn}>
                 <BoxedIcon name="add" size={35} glyph={24} />
@@ -261,6 +393,7 @@ export function GridCell({
         {/* Clean poster: keep list metadata outside the image. */}
         <View style={[styles.gridUpper, { backgroundColor: theme.brush.appBars }]}>
           <RemoteImage uri={item.imageUrl} style={StyleSheet.absoluteFill} />
+          <EpisodeCount item={item} />
 
           {inList ? (
             <View style={[styles.gridStatus, { backgroundColor: SEMANTIC.opaqueTextView }]}>
@@ -390,9 +523,29 @@ export function CompactRow({ item, actions }: { item: LibraryItem; actions: Item
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
+  swipeContainer: { overflow: 'hidden' },
+  swipeHint: {
+    position: 'absolute',
+    top: 2,
+    bottom: 2,
+    width: 76,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  swipeHintLeft: { left: 2, borderTopLeftRadius: 8, borderBottomLeftRadius: 8 },
+  swipeHintRight: { right: 2, borderTopRightRadius: 8, borderBottomRightRadius: 8 },
 
   listCard: { flex: 1, flexDirection: 'row', elevation: 2 },
   listImageCol: { width: 116, marginLeft: 2, overflow: 'hidden' },
+  episodeCount: {
+    position: 'absolute',
+    left: 5,
+    bottom: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 4,
+  },
   addBtn: { position: 'absolute', right: 0, bottom: 0, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   listTitle: { position: 'absolute', left: 5, top: 5, right: 40 },
   chip: {

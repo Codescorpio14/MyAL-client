@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { applyListUpdate, removeEntry } from '@/api/library';
 import { fetchDetails, ListStatusUpdate, MalDetails } from '@/api/mal';
 import { statusToInt, statusToString } from '@/api/status';
-import { recommendations, reviews } from '@/api/tenrai';
+import { availableEpisodeCount, recommendations, RelationGroup, relations, reviews } from '@/api/tenrai';
 import {
   ANIME_STATUS_LIST,
   LibraryItem,
@@ -19,7 +19,7 @@ import { AppBar } from '@/components/shell/app-bar';
 import { useOpenDrawer } from '@/components/shell/use-open-drawer';
 import { AppIcon } from '@/components/ui/app-icons';
 import { AppText } from '@/components/ui/app-text';
-import { IconButton, IncDecButtons, UnderlineButton } from '@/components/ui/buttons';
+import { IconButton, IncDecButtons } from '@/components/ui/buttons';
 import { Flyout, FlyoutRect, measureAnchor } from '@/components/ui/flyout';
 import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
 import { RemoteImage } from '@/components/ui/remote-image';
@@ -33,6 +33,7 @@ import {
   EpisodeRowData,
   fetchCast,
   fetchEpisodes,
+  fetchStaff,
   fetchThemes,
   StaffGroup,
   ThemeList,
@@ -110,6 +111,58 @@ function prettyDate(raw?: string): string {
   return raw.slice(0, 10);
 }
 
+function titleCase(value?: string): string {
+  if (!value) return '—';
+  return value
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function capitalizeWords(value?: string): string {
+  if (!value) return '—';
+  return value.replace(/(^|[\s-])([a-z])/g, (_match, prefix: string, letter: string) =>
+    `${prefix}${letter.toUpperCase()}`
+  );
+}
+
+function mediaTypeLabel(value?: string): string {
+  if (!value) return '—';
+  const normalized = value.toLowerCase();
+  if (['tv', 'ova', 'ona'].includes(normalized)) return normalized.toUpperCase();
+  return titleCase(normalized);
+}
+
+function DetailMetric({
+  label,
+  value,
+  onPress,
+}: {
+  label: string;
+  value: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Ripple onPress={onPress} style={styles.detailMetric}>
+      <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+        {label}
+      </AppText>
+      <AppText size={theme.fontSize.normal} weight="medium" color={theme.brush.text} numberOfLines={1}>
+        {value}
+      </AppText>
+    </Ripple>
+  );
+}
+
+function isValidOptionalDate(value: string): boolean {
+  if (!value.trim()) return true;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return false;
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 function asString(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined;
 }
@@ -118,17 +171,21 @@ function asString(v: unknown): string | undefined {
 /* Screen                                                              */
 /* ------------------------------------------------------------------ */
 
-type DialogKind = 'status' | 'score' | 'progress' | 'volumes' | null;
+type DialogKind = 'status' | 'score' | 'progress' | 'volumes' | 'dates' | null;
 
 /** `?kind=anime|manga&id=…&title=…` (`AnimeDetailsPageNavigationArgs`). */
 export function DetailsScreen() {
+  const params = useLocalSearchParams<{ kind?: string; id?: string }>();
+  const kind: ListKind = params.kind === 'manga' ? 'manga' : 'anime';
+  const id = Number(params.id);
+
+  return <DetailsScreenContent key={`${kind}-${id}`} kind={kind} id={id} />;
+}
+
+function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const openDrawer = useOpenDrawer();
-  const params = useLocalSearchParams<{ kind?: string; id?: string; title?: string }>();
-
-  const kind: ListKind = params.kind === 'manga' ? 'manga' : 'anime';
-  const id = Number(params.id);
   const isAnime = kind === 'anime';
 
   /* ------------------------- details state ------------------------ */
@@ -142,16 +199,23 @@ export function DetailsScreen() {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [progressValue, setProgressValue] = useState(0);
   const [volumeValue, setVolumeValue] = useState(0);
+  const [startDateValue, setStartDateValue] = useState('');
+  const [finishDateValue, setFinishDateValue] = useState('');
+  const [dateError, setDateError] = useState<string | null>(null);
   const [favourite, setFavourite] = useState(false);
   const [moreAnchor, setMoreAnchor] = useState<FlyoutRect | null>(null);
   const moreRef = useRef<View | null>(null);
 
   /* --------------------- lazily loaded sections -------------------- */
-  const [cast, setCast] = useState<{ characters: CharacterActorPair[]; staff: StaffGroup } | null>(null);
+  const [cast, setCast] = useState<CharacterActorPair[] | null>(null);
+  const [staff, setStaff] = useState<StaffGroup | null>(null);
   const [episodes, setEpisodes] = useState<EpisodeRowData[] | null>(null);
   const [themes, setThemes] = useState<ThemeList | null>(null);
   const [reviewRows, setReviewRows] = useState<Record<string, unknown>[] | null>(null);
   const [recoms, setRecoms] = useState<Record<string, unknown>[] | null>(null);
+  const [relatedRows, setRelatedRows] = useState<RelationGroup[] | null>(null);
+  const [releasedEpisodeCount, setReleasedEpisodeCount] = useState<number | null | undefined>(undefined);
+  const [sectionErrors, setSectionErrors] = useState<Partial<Record<string, string>>>({});
 
   const [forceToken, setForceToken] = useState(0);
 
@@ -160,6 +224,7 @@ export function DetailsScreen() {
     (async () => {
       if (!id) return;
       setLoading(true);
+      setReleasedEpisodeCount(undefined);
       try {
         const data = await fetchDetails(kind, id);
         if (!alive) return;
@@ -178,23 +243,86 @@ export function DetailsScreen() {
   }, [kind, id, forceToken]);
 
   useEffect(() => {
-    if (tab === 'cast' && cast === null) {
+    if (
+      !isAnime ||
+      details?.id !== id ||
+      details.status?.toLowerCase().replace(/_/g, ' ') !== 'currently airing' ||
+      releasedEpisodeCount !== undefined
+    ) {
+      return;
+    }
+    let alive = true;
+    availableEpisodeCount(id)
+      .then((count) => {
+        if (alive) setReleasedEpisodeCount(count);
+      })
+      .catch((cause) => {
+        if (!alive) return;
+        setReleasedEpisodeCount(null);
+        setSectionErrors((current) => ({
+          ...current,
+          episodes: cause instanceof Error ? cause.message : 'Unable to load released episode count.',
+        }));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [details, id, isAnime, releasedEpisodeCount]);
+
+  useEffect(() => {
+    if (tab === 'cast' && cast === null && !sectionErrors.cast) {
       fetchCast(kind, id)
         .then(setCast)
-        .catch(() => setCast({ characters: [], staff: { positions: [] } }));
+        .catch((cause) =>
+          setSectionErrors((current) => ({
+            ...current,
+            cast: cause instanceof Error ? cause.message : 'Unable to load cast.',
+          }))
+        );
+    } else if (tab === 'staff' && staff === null && !sectionErrors.staff) {
+      fetchStaff(kind, id)
+        .then(setStaff)
+        .catch((cause) =>
+          setSectionErrors((current) => ({
+            ...current,
+            staff: cause instanceof Error ? cause.message : 'Unable to load staff.',
+          }))
+        );
     } else if (tab === 'details' && isAnime) {
       if (episodes === null) fetchEpisodes(id).then(setEpisodes).catch(() => setEpisodes([]));
       if (themes === null) fetchThemes(id).then(setThemes).catch(() => setThemes({ openings: [], endings: [] }));
-    } else if (tab === 'reviews' && reviewRows === null) {
+    } else if (tab === 'reviews' && reviewRows === null && !sectionErrors.reviews) {
       reviews(kind, id, 1)
-        .then((r) => setReviewRows(Array.isArray(r) ? r : []))
-        .catch(() => setReviewRows([]));
-    } else if (tab === 'recoms' && recoms === null) {
-      recommendations(kind, id)
-        .then((r) => setRecoms(Array.isArray(r) ? r : []))
-        .catch(() => setRecoms([]));
+        .then((response) => setReviewRows(Array.isArray(response.data) ? response.data : []))
+        .catch((cause) =>
+          setSectionErrors((current) => ({
+            ...current,
+            reviews: cause instanceof Error ? cause.message : 'Unable to load reviews.',
+          }))
+        );
+    } else if (tab === 'related') {
+      if (recoms === null && !sectionErrors.recoms) {
+        recommendations(kind, id)
+          .then((response) => setRecoms(Array.isArray(response.data) ? response.data : []))
+          .catch((cause) =>
+            setSectionErrors((current) => ({
+              ...current,
+              recoms: cause instanceof Error ? cause.message : 'Unable to load recommendations.',
+            }))
+          );
+      }
+      if (relatedRows === null && !sectionErrors.related) {
+        relations(kind, id)
+          .then((response) => setRelatedRows(Array.isArray(response.data) ? response.data : []))
+          .catch((cause) =>
+            setSectionErrors((current) => ({
+              ...current,
+              related: cause instanceof Error ? cause.message : 'Unable to load related entries.',
+            }))
+          );
+      }
     }
-  }, [tab, kind, id, isAnime, cast, episodes, themes, reviewRows, recoms]);
+  }, [tab, kind, id, isAnime, cast, staff, episodes, themes, reviewRows, recoms, relatedRows, sectionErrors]);
 
   /* --------------------------- mutations -------------------------- */
   const update = useCallback(
@@ -237,7 +365,6 @@ export function DetailsScreen() {
       { key: 'general', label: 'General' },
       { key: 'details', label: 'Details' },
       { key: 'reviews', label: 'Reviews' },
-      { key: 'recoms', label: 'Recoms' },
       { key: 'related', label: 'Related' },
     ];
     if (isAnime) {
@@ -257,8 +384,7 @@ export function DetailsScreen() {
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
       <AppBar
-        title={details?.title ?? params.title ?? 'Details'}
-        subtitle={item?.inList && statusKey ? statusLabel : undefined}
+        title="Details"
         onMenuPress={openDrawer}
         onRefresh={() => setForceToken((t) => t + 1)}
       />
@@ -277,81 +403,74 @@ export function DetailsScreen() {
                 <View style={[styles.coverUnderline, { backgroundColor: theme.accentColor }]} />
               </View>
 
-              {item.inList ? (
-                <View style={styles.updateSection}>
-                  <View>
-                    {[
-                      'Score',
-                      'Status',
-                      isAnime ? 'Watched episodes' : 'Read chapters',
-                      ...(kind === 'manga' ? ['Volumes'] : []),
-                    ].map((label) => (
-                      <AppText key={label} size={theme.fontSize.normal} color={theme.brush.text} style={styles.rowLabel}>
-                        {label}
-                      </AppText>
-                    ))}
-                  </View>
-
-                  <View style={{ marginLeft: 15 }}>
-                    <UnderlineButton
-                      label={item.myScore ? `${item.myScore}/10` : '—'}
-                      onPress={() => setDialog('score')}
-                      style={styles.underlineBtn}
-                    />
-                    <UnderlineButton
-                      label={statusLabel}
-                      onPress={() => setDialog('status')}
-                      style={styles.underlineBtn}
-                    />
-                    <UnderlineButton
-                      label={totalProgress != null ? `${item.myProgress ?? 0}/${totalProgress}` : String(item.myProgress ?? 0)}
-                      onPress={() => {
-                        setProgressValue(item.myProgress ?? 0);
-                        setDialog('progress');
-                      }}
-                      style={styles.underlineBtn}
-                    />
-                    {kind === 'manga' ? (
-                      <UnderlineButton
-                        label={item.volumes != null ? `${item.myVolumes ?? 0}/${item.volumes}` : String(item.myVolumes ?? 0)}
-                        onPress={() => {
-                          setVolumeValue(item.myVolumes ?? 0);
-                          setDialog('volumes');
-                        }}
-                        style={styles.underlineBtn}
+              <View style={styles.detailContent}>
+                <AppText size={theme.fontSize.medium} weight="medium" color={theme.brush.text} numberOfLines={3}>
+                  {details.title}
+                </AppText>
+                {item.inList ? (
+                  <>
+                    <View style={styles.myListPanel}>
+                      <DetailMetric
+                        label="Score"
+                        value={item.myScore ? `${item.myScore}/10` : '—'}
+                        onPress={() => setDialog('score')}
                       />
-                    ) : null}
-                  </View>
-
-                  <IncDecButtons
-                    style={styles.incDec}
-                    onIncrement={() =>
-                      void update({
-                        progress: Math.min(totalProgress ?? (item.myProgress ?? 0) + 1, (item.myProgress ?? 0) + 1),
-                      })
-                    }
-                    onDecrement={() =>
-                      void update({ progress: Math.max(0, (item.myProgress ?? 0) - 1) })
-                    }
-                  />
-                </View>
-              ) : (
-                <View style={styles.addSection}>
-                  <AppText size={theme.fontSize.normal} color={theme.accentColor} style={{ textAlign: 'center', marginBottom: 10 }}>
-                    This entry is not on your list yet.
-                  </AppText>
-                  <Ripple
-                    onPress={() =>
-                      void update({ status: isAnime ? 'plan_to_watch' : 'plan_to_read' })
-                    }
-                    style={[styles.addButton, { backgroundColor: theme.brush.detailsUpperBackground, borderColor: theme.accentColor }]}>
-                    <AppIcon name="add" size={24} color={theme.brush.text} />
-                    <AppText size={theme.fontSize.normal} color={theme.brush.text}>
-                      Add to my list
+                      <DetailMetric
+                        label="Status"
+                        value={statusLabel}
+                        onPress={() => setDialog('status')}
+                      />
+                      <DetailMetric
+                        label={isAnime ? 'Watched' : 'Read'}
+                        value={`${item.myProgress ?? 0}/${totalProgress ?? '?'}`}
+                        onPress={() => {
+                          setProgressValue(item.myProgress ?? 0);
+                          setDialog('progress');
+                        }}
+                      />
+                      {kind === 'manga' ? (
+                        <DetailMetric
+                          label="Volumes"
+                          value={`${item.myVolumes ?? 0}/${item.volumes ?? '?'}`}
+                          onPress={() => {
+                            setVolumeValue(item.myVolumes ?? 0);
+                            setDialog('volumes');
+                          }}
+                        />
+                      ) : null}
+                    </View>
+                    <IncDecButtons
+                      style={styles.incDec}
+                      onIncrement={() =>
+                        void update({
+                          progress: totalProgress
+                            ? Math.min((item.myProgress ?? 0) + 1, totalProgress)
+                            : (item.myProgress ?? 0) + 1,
+                        })
+                      }
+                      onDecrement={() =>
+                        void update({ progress: Math.max(0, (item.myProgress ?? 0) - 1) })
+                      }
+                    />
+                  </>
+                ) : (
+                  <View style={styles.addSection}>
+                    <AppText size={theme.fontSize.small} color={theme.accentColor} style={{ marginBottom: 8 }}>
+                      Not on your list yet
                     </AppText>
-                  </Ripple>
-                </View>
-              )}
+                    <Ripple
+                      onPress={() =>
+                        void update({ status: isAnime ? 'plan_to_watch' : 'plan_to_read' })
+                      }
+                      style={[styles.addButton, { backgroundColor: theme.brush.detailsUpperBackground, borderColor: theme.accentColor }]}>
+                      <AppIcon name="add" size={24} color={theme.brush.text} />
+                      <AppText size={theme.fontSize.normal} color={theme.brush.text}>
+                        Add to my list
+                      </AppText>
+                    </Ripple>
+                  </View>
+                )}
+              </View>
             </View>
 
             {/* favourite + more */}
@@ -374,15 +493,36 @@ export function DetailsScreen() {
           <TabStrip tabs={tabDefs} activeKey={tab} onChange={setTab} height={25} />
 
           <View style={{ backgroundColor: theme.brush.detailsBackground }}>
-            {tab === 'general' ? <GeneralTab details={details} item={item} kind={kind} /> : null}
+            {tab === 'general' ? (
+              <GeneralTab
+                details={details}
+                item={item}
+                kind={kind}
+                releasedEpisodeCount={releasedEpisodeCount}
+                onEditDates={() => {
+                  setStartDateValue(item.startDate ?? '');
+                  setFinishDateValue(item.finishDate ?? '');
+                  setDateError(null);
+                  setDialog('dates');
+                }}
+              />
+            ) : null}
             {tab === 'details' ? (
               <DetailsTab details={details} item={item} kind={kind} episodes={episodes} themes={themes} />
             ) : null}
-            {tab === 'reviews' ? <ReviewsTab rows={reviewRows} kind={kind} id={id} /> : null}
-            {tab === 'recoms' ? <RecomsTab rows={recoms} kind={kind} /> : null}
-            {tab === 'related' ? <RelatedTab details={details} kind={kind} /> : null}
-            {tab === 'cast' ? <CastTab cast={cast} /> : null}
-            {tab === 'staff' ? <StaffTab staff={cast?.staff ?? null} /> : null}
+            {tab === 'reviews' ? <ReviewsTab rows={reviewRows} title={details.title} error={sectionErrors.reviews} /> : null}
+            {tab === 'related' ? (
+              <RelatedTab
+                rows={relatedRows}
+                recommendations={recoms}
+                details={details}
+                kind={kind}
+                relationError={sectionErrors.related}
+                recommendationError={sectionErrors.recoms}
+              />
+            ) : null}
+            {tab === 'cast' ? <CastTab cast={cast} error={sectionErrors.cast} /> : null}
+            {tab === 'staff' ? <StaffTab staff={staff} error={sectionErrors.staff} /> : null}
           </View>
         </ScrollView>
       ) : null}
@@ -468,6 +608,79 @@ export function DetailsScreen() {
         }}
         onCancel={() => setDialog(null)}
       />
+
+      <Modal
+        transparent
+        visible={dialog === 'dates'}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setDialog(null)}
+      >
+        <View style={styles.dateModalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setDialog(null)} />
+          <View style={[styles.dateModal, { backgroundColor: theme.brush.flyoutBackground }]}>
+            <AppText size={theme.fontSize.dialogTitle} color={theme.brush.text}>
+              My dates
+            </AppText>
+            <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+              Enter dates as YYYY-MM-DD. Leave blank to clear a date.
+            </AppText>
+            <TextInput
+              accessibilityLabel="My start date"
+              value={startDateValue}
+              onChangeText={setStartDateValue}
+              placeholder="Start date (YYYY-MM-DD)"
+              placeholderTextColor={theme.brush.settingsSubtitle}
+              keyboardType="numbers-and-punctuation"
+              autoCorrect={false}
+              style={[styles.dateInput, { color: theme.brush.text, borderColor: theme.brush.detailsGeneralBorder }]}
+            />
+            <TextInput
+              accessibilityLabel="My end date"
+              value={finishDateValue}
+              onChangeText={setFinishDateValue}
+              placeholder="End date (YYYY-MM-DD)"
+              placeholderTextColor={theme.brush.settingsSubtitle}
+              keyboardType="numbers-and-punctuation"
+              autoCorrect={false}
+              style={[styles.dateInput, { color: theme.brush.text, borderColor: theme.brush.detailsGeneralBorder }]}
+            />
+            {dateError ? (
+              <AppText size={theme.fontSize.small} color={theme.accentDark}>
+                {dateError}
+              </AppText>
+            ) : null}
+            <View style={styles.dateActions}>
+              <Ripple onPress={() => setDialog(null)} style={styles.dateAction}>
+                <AppText size={theme.fontSize.normal} color={theme.accentColor}>
+                  CANCEL
+                </AppText>
+              </Ripple>
+              <Ripple
+                onPress={() => {
+                  const start = startDateValue.trim();
+                  const finish = finishDateValue.trim();
+                  if (!isValidOptionalDate(start) || !isValidOptionalDate(finish)) {
+                    setDateError('Use a valid YYYY-MM-DD date, or leave the field blank.');
+                    return;
+                  }
+                  if (start && finish && start > finish) {
+                    setDateError('The start date must be on or before the end date.');
+                    return;
+                  }
+                  setDialog(null);
+                  void update({ startDate: start, finishDate: finish });
+                }}
+                style={styles.dateAction}
+              >
+                <AppText size={theme.fontSize.normal} color={theme.accentColor} weight="medium">
+                  SAVE
+                </AppText>
+              </Ripple>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -508,27 +721,62 @@ function InfoGrid({ left, right }: { left: [string, string][]; right: [string, s
   );
 }
 
-function GeneralTab({ details, item, kind }: { details: MalDetails; item: LibraryItem; kind: ListKind }) {
+function GeneralTab({
+  details,
+  item,
+  kind,
+  releasedEpisodeCount,
+  onEditDates,
+}: {
+  details: MalDetails;
+  item: LibraryItem;
+  kind: ListKind;
+  releasedEpisodeCount: number | null | undefined;
+  onEditDates: () => void;
+}) {
   const theme = useTheme();
   const isAnime = kind === 'anime';
+  const rawStatus = details.status?.toLowerCase().replace(/_/g, ' ');
+  const status =
+    isAnime && rawStatus === 'currently airing'
+      ? `Currently Airing (${releasedEpisodeCount ?? '?'} out)`
+      : titleCase(details.status);
   const left: [string, string][] = [
     [isAnime ? 'Episodes' : 'Chapters', isAnime ? String(details.num_episodes ?? '?') : String(details.num_chapters ?? '?')],
     ['Score', details.mean != null ? String(details.mean) : '—'],
     ['Start', prettyDate(details.start_date)],
-    ['My start', prettyDate(item.startDate)],
   ];
   if (!isAnime && details.num_volumes != null) {
     left.push(['Volumes', String(details.num_volumes)]);
   }
   const right: [string, string][] = [
-    ['Type', details.media_type ?? '—'],
-    ['Status', details.status ?? '—'],
+    ['Type', mediaTypeLabel(details.media_type)],
+    ['Status', status],
     ['End', prettyDate(details.end_date)],
-    ['My end', prettyDate(item.finishDate)],
   ];
   return (
     <View style={{ paddingTop: 5 }}>
       <InfoGrid left={left} right={right} />
+      {item.inList ? (
+        <View style={styles.myDates}>
+          <Ripple onPress={onEditDates} style={styles.myDateCell}>
+            <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+              My Start
+            </AppText>
+            <AppText size={theme.fontSize.normal} color={theme.brush.text}>
+              {prettyDate(item.startDate)}
+            </AppText>
+          </Ripple>
+          <Ripple onPress={onEditDates} style={styles.myDateCell}>
+            <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+              My End
+            </AppText>
+            <AppText size={theme.fontSize.normal} color={theme.brush.text}>
+              {prettyDate(item.finishDate)}
+            </AppText>
+          </Ripple>
+        </View>
+      ) : null}
       <View style={styles.divider} />
       <AppText size={theme.fontSize.medium} color={theme.brush.text} style={styles.tabHeader}>
         Synopsis
@@ -562,9 +810,9 @@ function DetailsTab({
     ...(isAnime ? [['Episodes', String(details.num_episodes ?? '?')] as [string, string]] : []),
   ];
   const right: [string, string][] = [
-    ['Source', details.source ?? '—'],
+    ['Source', capitalizeWords(details.source)],
     ['Duration', details.duration ?? '—'],
-    ['Rating', details.rating ?? '—'],
+    ['Rating', capitalizeWords(details.rating)],
     ['Studios', details.studios?.map((s) => s.name).join(', ') || '—'],
   ];
   return (
@@ -648,14 +896,17 @@ function DetailsTab({
 
 function ReviewsTab({
   rows,
-  kind,
-  id,
+  title,
+  error,
 }: {
   rows: Record<string, unknown>[] | null;
-  kind: ListKind;
-  id: number;
+  title: string;
+  error?: string;
 }) {
   const theme = useTheme();
+  if (error) {
+    return <EmptyState icon="newspaper" title="Could not load reviews" message={error} />;
+  }
   if (rows === null) {
     return (
       <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.rowPad}>
@@ -664,15 +915,15 @@ function ReviewsTab({
     );
   }
   if (rows.length === 0) {
-    return <EmptyState icon="newspaper" title="No reviews" message={`${kind} #${id}`} />;
+    return <EmptyState icon="newspaper" title="No reviews" message={title} />;
   }
   return (
     <View>
       {rows.map((row, idx) => {
-        const reviewer = row.reviewer as Record<string, unknown> | undefined;
-        const author = asString(reviewer?.username) ?? asString(row.user) ?? 'unknown';
-        const score = reviewer?.score ?? row.score;
-        const content = asString(row.content) ?? asString(row.review) ?? '';
+        const reviewer = (row.user ?? row.reviewer) as Record<string, unknown> | undefined;
+        const author = asString(reviewer?.username) ?? 'MAL member';
+        const score = typeof row.score === 'number' ? row.score : undefined;
+        const content = asString(row.review) ?? asString(row.content) ?? '';
         const date = asString(row.date);
         return (
           <View
@@ -707,86 +958,140 @@ function ReviewsTab({
   );
 }
 
-function RecomsTab({ rows, kind }: { rows: Record<string, unknown>[] | null; kind: ListKind }) {
+function RelatedTab({
+  rows,
+  recommendations: recommendationRows,
+  details,
+  kind,
+  relationError,
+  recommendationError,
+}: {
+  rows: RelationGroup[] | null;
+  recommendations: Record<string, unknown>[] | null;
+  details: MalDetails;
+  kind: ListKind;
+  relationError?: string;
+  recommendationError?: string;
+}) {
   const theme = useTheme();
-  if (rows === null) {
-    return (
-      <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.rowPad}>
-        Loading...
+  const entries: { id: number; title: string; relation: string; kind: ListKind; image?: string }[] = [];
+  for (const group of rows ?? []) {
+    for (const entry of group.entry ?? []) {
+      entries.push({
+        id: entry.mal_id,
+        title: entry.name,
+        relation: group.relation ?? '',
+        kind: entry.type === 'manga' ? 'manga' : 'anime',
+        image: entry.images?.jpg?.small_image_url ?? entry.images?.jpg?.image_url,
+      });
+    }
+  }
+  if (entries.length === 0 && rows !== null && !relationError) {
+    for (const entry of details.related_anime ?? []) {
+      entries.push({ id: entry.id, title: entry.title, relation: entry.type, kind: 'anime' });
+    }
+    for (const entry of details.related_manga ?? []) {
+      entries.push({ id: entry.id, title: entry.title, relation: entry.type, kind: 'manga' });
+    }
+  }
+  const recommendations = (recommendationRows ?? []).flatMap((row) => {
+    const entry = (row.entry ?? row) as Record<string, unknown>;
+    const images = entry.images as { jpg?: { image_url?: string; small_image_url?: string } } | undefined;
+    const image =
+      asString((entry.main_picture as { medium?: string } | undefined)?.medium) ??
+      asString(images?.jpg?.small_image_url) ??
+      asString(images?.jpg?.image_url);
+    const title = asString(entry.title);
+    const entryId = typeof entry.mal_id === 'number' ? entry.mal_id : typeof entry.id === 'number' ? entry.id : undefined;
+    if (!title || entryId == null) return [];
+    return [{
+      id: entryId,
+      title,
+      kind: entry.type === 'manga' ? 'manga' as const : 'anime' as const,
+      image,
+      votes: typeof row.votes === 'number' ? row.votes : undefined,
+    }];
+  });
+
+  return (
+    <View style={styles.relatedContent}>
+      <AppText size={theme.fontSize.medium} weight="medium" color={theme.brush.text} style={styles.relatedHeading}>
+        Recommendations for {details.title}
       </AppText>
-    );
-  }
-  if (rows.length === 0) {
-    return <EmptyState icon="recom" title="No recommendations" />;
-  }
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 4 }}>
-      {rows.map((row, idx) => {
-        const entry = (row.entry ?? row) as Record<string, unknown>;
-        const images = entry.images as { jpg?: { image_url?: string } } | undefined;
-        const image =
-          asString((entry.main_picture as { medium?: string } | undefined)?.medium) ??
-          asString(images?.jpg?.image_url);
-        const title = asString(entry.title) ?? '—';
-        const entryId = typeof entry.mal_id === 'number' ? entry.mal_id : typeof entry.id === 'number' ? entry.id : undefined;
-        return (
+      {recommendationError ? (
+        <EmptyState icon="recom" title="Could not load recommendations" message={recommendationError} />
+      ) : recommendationRows === null ? (
+        <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.rowPad}>Loading...</AppText>
+      ) : recommendations.length === 0 ? (
+        <AppText size={theme.fontSize.normal} color={theme.brush.settingsSubtitle} style={styles.rowPad}>No recommendations found.</AppText>
+      ) : (
+        <View style={styles.recommendationGrid}>
+          {recommendations.map((entry) => (
+            <Ripple
+              key={`recommendation-${entry.id}`}
+              style={styles.recommendationCard}
+              onPress={() => router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.title)}`)}
+            >
+              <RemoteImage uri={entry.image} style={styles.recommendationImage} />
+              <AppText size={theme.fontSize.small} color={theme.brush.text} numberOfLines={2}>
+                {entry.title}
+              </AppText>
+              {entry.votes != null ? (
+                <AppText size={theme.fontSize.small} color={theme.accentDark}>
+                  {entry.votes} votes
+                </AppText>
+              ) : null}
+            </Ripple>
+          ))}
+        </View>
+      )}
+
+      <AppText size={theme.fontSize.medium} weight="medium" color={theme.brush.text} style={styles.relatedHeading}>
+        Related Anime & Manga
+      </AppText>
+      {relationError ? (
+        <EmptyState icon="link_chain" title="Could not load related entries" message={relationError} />
+      ) : rows === null ? (
+        <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.rowPad}>Loading...</AppText>
+      ) : entries.length === 0 ? (
+        <AppText size={theme.fontSize.normal} color={theme.brush.settingsSubtitle} style={styles.rowPad}>No related entries found.</AppText>
+      ) : (
+        entries.map((entry, idx) => (
           <Ripple
-            key={idx}
-            style={{ width: '33.33%', padding: 4 }}
-            onPress={() => {
-              if (entryId != null) {
-                router.push(`/details?kind=${kind}&id=${entryId}&title=${encodeURIComponent(title)}`);
-              }
-            }}>
-            <RemoteImage uri={image} style={{ height: 120 }} />
-            <AppText size={theme.fontSize.small} color={theme.brush.text} numberOfLines={2}>
-              {title}
-            </AppText>
+            key={`${entry.kind}-${entry.id}-${idx}`}
+            style={[
+              styles.relatedRow,
+              {
+                backgroundColor: idx % 2 === 0 ? theme.brush.rowAlternate1 : theme.brush.rowAlternate2,
+                borderLeftWidth: 2,
+                borderLeftColor: theme.accentColor,
+              },
+            ]}
+            onPress={() =>
+              router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.title)}`)
+            }>
+            <RemoteImage uri={entry.image} style={styles.relatedImage} />
+            <View style={styles.relatedText}>
+              <AppText size={theme.fontSize.normal} color={theme.brush.text} numberOfLines={2}>
+                {entry.title}
+              </AppText>
+              <AppText size={theme.fontSize.small} color={theme.accentDark}>
+                {entry.relation}
+              </AppText>
+            </View>
+            <AppIcon name={entry.kind === 'anime' ? 'list' : 'books'} size={18} color={theme.brush.settingsSubtitle} />
           </Ripple>
-        );
-      })}
+        ))
+      )}
     </View>
   );
 }
 
-function RelatedTab({ details, kind }: { details: MalDetails; kind: ListKind }) {
+function CastTab({ cast, error }: { cast: CharacterActorPair[] | null; error?: string }) {
   const theme = useTheme();
-  const entries: { id: number; title: string; type: string; kind: ListKind }[] = [];
-  for (const r of details.related_anime ?? []) entries.push({ ...r, kind: 'anime' });
-  for (const r of details.related_manga ?? []) entries.push({ ...r, kind: 'manga' });
-  if (entries.length === 0) {
-    return <EmptyState icon="link_chain" title="No related entries" />;
+  if (error) {
+    return <EmptyState icon="account" title="Could not load cast" message={error} />;
   }
-  return (
-    <View>
-      {entries.map((entry, idx) => (
-        <Ripple
-          key={`${entry.kind}-${entry.id}-${idx}`}
-          style={[
-            styles.relatedRow,
-            {
-              backgroundColor: idx % 2 === 0 ? theme.brush.rowAlternate1 : theme.brush.rowAlternate2,
-              borderLeftWidth: 2,
-              borderLeftColor: theme.accentColor,
-            },
-          ]}
-          onPress={() =>
-            router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.title)}`)
-          }>
-          <AppText size={theme.fontSize.normal} color={theme.brush.text} style={{ flex: 1 }}>
-            {entry.title}
-          </AppText>
-          <AppText size={theme.fontSize.small} color={theme.accentDark}>
-            {entry.type}
-          </AppText>
-        </Ripple>
-      ))}
-    </View>
-  );
-}
-
-function CastTab({ cast }: { cast: { characters: CharacterActorPair[] } | null }) {
-  const theme = useTheme();
   if (cast === null) {
     return (
       <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.rowPad}>
@@ -794,12 +1099,12 @@ function CastTab({ cast }: { cast: { characters: CharacterActorPair[] } | null }
       </AppText>
     );
   }
-  if (cast.characters.length === 0) {
+  if (cast.length === 0) {
     return <EmptyState icon="account" title="No cast info" />;
   }
   return (
     <View>
-      {cast.characters.map((c, idx) => (
+      {cast.map((c, idx) => (
         <View
           key={idx}
           style={[
@@ -848,8 +1153,11 @@ function CastTab({ cast }: { cast: { characters: CharacterActorPair[] } | null }
   );
 }
 
-function StaffTab({ staff }: { staff: StaffGroup | null }) {
+function StaffTab({ staff, error }: { staff: StaffGroup | null; error?: string }) {
   const theme = useTheme();
+  if (error) {
+    return <EmptyState icon="account" title="Could not load staff" message={error} />;
+  }
   if (staff === null) {
     return (
       <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.rowPad}>
@@ -894,9 +1202,6 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', minHeight: 140 },
   cover: { width: 100, height: 140 },
   coverUnderline: { height: 1, width: 100 },
-  updateSection: { flexDirection: 'row', alignItems: 'center', paddingStart: 10, flexShrink: 1 },
-  rowLabel: { height: 25, marginTop: 5, textAlignVertical: 'center' },
-  underlineBtn: { marginTop: 3, marginBottom: 2 },
   incDec: { marginLeft: 8 },
   addSection: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
   addButton: {
@@ -921,6 +1226,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     marginBottom: 2,
   },
+  detailContent: { flex: 1, minWidth: 0, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 38 },
+  myListPanel: { marginTop: 5, gap: 1 },
+  detailMetric: {
+    minHeight: 27,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#88888855',
+  },
+  myDates: { flexDirection: 'row', gap: 8, padding: 8 },
+  myDateCell: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    backgroundColor: '#88888818',
+    borderRadius: 6,
+  },
+  dateModalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  dateModal: { width: '100%', maxWidth: 380, borderRadius: 14, padding: 20, gap: 12, elevation: 10 },
+  dateInput: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12 },
+  dateActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 4, marginTop: 4 },
+  dateAction: { minWidth: 80, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   divider: { height: 1, backgroundColor: '#88888855', marginVertical: 5 },
   tabHeader: { textAlign: 'center', margin: 5 },
   rowPad: { paddingHorizontal: 10, paddingBottom: 6 },
@@ -935,7 +1271,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   reviewCard: { padding: 10, marginBottom: 2 },
-  relatedRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, marginBottom: 2 },
+  relatedContent: { paddingBottom: 10 },
+  relatedHeading: { paddingHorizontal: 10, paddingTop: 12, paddingBottom: 6 },
+  recommendationGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 4 },
+  recommendationCard: { width: '33.33%', padding: 4 },
+  recommendationImage: { height: 128, marginBottom: 4, borderRadius: 6 },
+  relatedRow: { minHeight: 76, flexDirection: 'row', alignItems: 'center', padding: 8, marginBottom: 2, gap: 10 },
+  relatedImage: { width: 44, height: 60, borderRadius: 4 },
+  relatedText: { flex: 1, gap: 3 },
   castRow: { flexDirection: 'row', alignItems: 'center', padding: 6, marginBottom: 2 },
   castPerson: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   castImage: { width: 40, height: 56 },

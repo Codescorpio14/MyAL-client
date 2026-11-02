@@ -1,7 +1,6 @@
-import { DrawerActions, useNavigation } from 'expo-router/react-navigation';
+import { router } from 'expo-router';
 
-/** Opens the global hamburger drawer from any nested screen. */
+/** Opens the Others tab from any screen that still exposes the menu action. */
 export function useOpenDrawer(): () => void {
-  const navigation = useNavigation();
-  return () => navigation.dispatch(DrawerActions.openDrawer());
+  return () => router.navigate('/(main)/(stack)');
 }

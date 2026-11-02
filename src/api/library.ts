@@ -113,8 +113,10 @@ export async function loadList(query: ListQuery): Promise<LibraryItem[]> {
       );
     }
 
-    case 'TopAnime':
-      return scrape.fetchTop('anime', query.topAnimeType ?? 'General', 0);
+    case 'TopAnime': {
+      const result = await tenrai.topAnime(query.topAnimeType ?? 'General', 1);
+      return jikanToLibrary(result.data, 'anime');
+    }
 
     case 'TopManga':
       return scrape.fetchTop('manga', query.topMangaType ?? 'All', 0);
@@ -157,8 +159,10 @@ export async function loadList(query: ListQuery): Promise<LibraryItem[]> {
 /** Next page for modes that support "Load more" (TopAnime/TopManga/genre/studio). */
 export async function loadMore(query: ListQuery, page: number): Promise<LibraryItem[]> {
   switch (query.workMode) {
-    case 'TopAnime':
-      return scrape.fetchTop('anime', query.topAnimeType ?? 'General', page);
+    case 'TopAnime': {
+      const result = await tenrai.topAnime(query.topAnimeType ?? 'General', page);
+      return jikanToLibrary(result.data, 'anime');
+    }
     case 'TopManga':
       return scrape.fetchTop('manga', query.topMangaType ?? 'All', page);
     case 'AnimeByGenre': {
@@ -188,6 +192,14 @@ export function jikanToLibrary(data: unknown[], kind: ListKind): LibraryItem[] {
       kind,
       episodes: r.episodes ?? undefined,
       chapters: r.chapters ?? undefined,
+      availableCount:
+        kind === 'anime'
+          ? /^finished[_ ]airing$/i.test(String(r.status ?? ''))
+            ? r.episodes ?? undefined
+            : undefined
+          : /^finished$/i.test(String(r.status ?? ''))
+            ? r.chapters ?? undefined
+            : undefined,
       volumes: r.volumes ?? undefined,
       score: r.score ?? undefined,
       genres: Array.isArray(r.genres) ? r.genres.map((g: any) => g.name) : undefined,

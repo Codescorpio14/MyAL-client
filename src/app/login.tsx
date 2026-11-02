@@ -89,7 +89,7 @@ export default function LoginScreen() {
     if (result.ok) {
       setBusy(false);
       setWebVisible(false);
-      router.replace("/");
+      router.replace("/anime");
       return;
     }
     failSignin(result.reason ?? "Sign in failed.");

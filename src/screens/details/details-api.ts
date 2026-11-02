@@ -36,6 +36,15 @@ interface RawCharacter {
   }[];
 }
 
+interface RawStaff {
+  person?: {
+    mal_id?: number;
+    name?: string;
+    images?: { jpg?: { image_url?: string } };
+  };
+  positions?: string[];
+}
+
 export interface CharacterActorPair {
   characterId?: number;
   characterName: string;
@@ -64,17 +73,12 @@ export interface StaffGroup {
   positions: StaffPosition[];
 }
 
-/** Fetch the cast for the given media; one call yields both characters and staff. */
-export async function fetchCast(kind: 'anime' | 'manga', id: number): Promise<{
-  characters: CharacterActorPair[];
-  staff: StaffGroup;
-}> {
+/** Fetch characters and voice actors for the given media. */
+export async function fetchCast(kind: 'anime' | 'manga', id: number): Promise<CharacterActorPair[]> {
   const raw = await tenraiFetch<{ data?: RawCharacter[] }>(`/${kind}/${id}/characters`);
   const rows = Array.isArray(raw?.data) ? raw.data : [];
 
   const characters: CharacterActorPair[] = [];
-  const staffPeople = new Map<string, StaffMember>();
-  const positionMap = new Map<string, StaffPosition>();
   let cap = 0;
 
   for (const row of rows) {
@@ -99,23 +103,25 @@ export async function fetchCast(kind: 'anime' | 'manga', id: number): Promise<{
     });
   }
 
-  // Staff: positions list lives alongside characters in this payload; fall back
-  // to deriving nothing when absent (manga / incomplete responses).
-  const staffRaw = raw as unknown as { staff?: { mal_id?: number; name?: string; images?: { jpg?: { image_url?: string } }; positions?: string[] }[] };
-  const staffRows = Array.isArray(staffRaw.staff) ? staffRaw.staff : [];
-  let sCap = 0;
-  for (const row of staffRows) {
-    if (sCap > 30) break;
-    sCap += 1;
-    const name = row?.name;
+  return characters;
+}
+
+/** Fetch staff from the dedicated MAL/Tenrai staff endpoint. */
+export async function fetchStaff(kind: 'anime' | 'manga', id: number): Promise<StaffGroup> {
+  const raw = await tenraiFetch<{ data?: RawStaff[] }>(`/${kind}/${id}/staff`);
+  const rows = Array.isArray(raw?.data) ? raw.data : [];
+  const positionMap = new Map<string, StaffPosition>();
+
+  for (const row of rows.slice(0, 30)) {
+    const person = row.person;
+    const name = person?.name;
     if (!name) continue;
     const member: StaffMember = {
-      id: row.mal_id,
+      id: person?.mal_id,
       name,
-      image: row.images?.jpg?.image_url,
+      image: person?.images?.jpg?.image_url,
       positions: Array.isArray(row.positions) ? row.positions : [],
     };
-    staffPeople.set(name, member);
     for (const position of member.positions) {
       let group = positionMap.get(position);
       if (!group) {
@@ -126,10 +132,7 @@ export async function fetchCast(kind: 'anime' | 'manga', id: number): Promise<{
     }
   }
 
-  return {
-    characters,
-    staff: { positions: Array.from(positionMap.values()).sort((a, b) => a.name.localeCompare(b.name)) },
-  };
+  return { positions: Array.from(positionMap.values()).sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 export interface EpisodeRowData {

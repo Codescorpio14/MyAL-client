@@ -13,7 +13,6 @@ import { ACCENTS } from '@/theme/tokens';
 
 type Section = 'general' | 'calendar' | 'notifications' | 'friends' | 'account' | 'about';
 type ToggleSetting =
-  | 'hideMangaSection'
   | 'listSortAscending'
   | 'pullToRefreshEnabled'
   | 'preferEnglishTitles'
@@ -113,14 +112,7 @@ export function SettingsSectionScreen() {
                 ))}
               </View>
             </Group>
-            <Group title="Home page">
-              <View style={styles.choiceRow}>
-                <Choice label="Anime list" selected={settings.defaultMenuTab === 'anime'} onPress={() => updateSettings({ defaultMenuTab: 'anime' })} />
-                <Choice label="Manga list" selected={settings.defaultMenuTab === 'manga'} onPress={() => updateSettings({ defaultMenuTab: 'manga' })} />
-              </View>
-            </Group>
             <Group title="Lists and content">
-              <ToggleRow title="Hide manga section" description="Remove manga shortcuts from the navigation drawer." value={settings.hideMangaSection} onValueChange={(v) => toggle('hideMangaSection', v)} />
               <ToggleRow title="Sort lists ascending" description="Use ascending order for the selected list sort." value={settings.listSortAscending} onValueChange={(v) => toggle('listSortAscending', v)} />
               <ToggleRow title="Pull to refresh" description="Allow pulling a list down to reload it." value={settings.pullToRefreshEnabled} onValueChange={(v) => toggle('pullToRefreshEnabled', v)} />
               <ToggleRow title="Prefer English titles" description="Use English alternative titles when available." value={settings.preferEnglishTitles} onValueChange={(v) => toggle('preferEnglishTitles', v)} />

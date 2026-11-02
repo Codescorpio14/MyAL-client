@@ -1,4 +1,6 @@
 import { encodeQuery, fetchJson, RequestGate, withRetries } from '@/api/http';
+import { TopAnimeType } from '@/api/types';
+import { cachedQuery } from '@/api/cache';
 
 /**
  * Tenrai API — `https://api.tenrai.org/v1` (Jikan-shaped JSON).
@@ -10,6 +12,7 @@ import { encodeQuery, fetchJson, RequestGate, withRetries } from '@/api/http';
 const BASE = 'https://api.tenrai.org/v1';
 
 const gate = new RequestGate(500);
+const episodeCountRequests = new Map<number, Promise<number | null>>();
 
 export interface TenraiPagination {
   has_next_page?: boolean;
@@ -54,6 +57,20 @@ export function animeByStudio(studioId: number, page = 1) {
   return get<unknown[]>('/anime', { producers: studioId, page, order_by: 'score', sort: 'desc' });
 }
 
+const TOP_ANIME_FILTER: Partial<Record<TopAnimeType, string>> = {
+  Airing: 'airing',
+  Upcoming: 'upcoming',
+  Tv: 'tv',
+  Movies: 'movie',
+  Ovas: 'ova',
+  Popular: 'bypopularity',
+  Favourited: 'favorite',
+};
+
+export function topAnime(type: TopAnimeType, page = 1) {
+  return get<unknown[]>('/top/anime', { filter: TOP_ANIME_FILTER[type], page });
+}
+
 /* ----------------------------- seasons ---------------------------- */
 
 export interface SeasonEntry {
@@ -90,6 +107,29 @@ export function animeEpisodes(id: number, page = 1) {
   );
 }
 
+/** Number of released episodes when the entire episode list fits on one page. */
+export function availableEpisodeCount(id: number): Promise<number | null> {
+  const pending = episodeCountRequests.get(id);
+  if (pending) return pending;
+
+  const request = cachedQuery(
+    'tenrai',
+    `released_episode_count_${id}`,
+    async () => {
+      const response = await get<unknown[]>(`/anime/${id}/episodes`, { page: 1 });
+      return response.pagination?.has_next_page
+        ? null
+        : Array.isArray(response.data)
+          ? response.data.length
+          : null;
+    },
+    { ttlDays: 1, staleWhenOffline: true },
+  ).finally(() => episodeCountRequests.delete(id));
+
+  episodeCountRequests.set(id, request);
+  return request;
+}
+
 export function reviews(kind: 'anime' | 'manga', id: number, page = 1) {
   return get<Record<string, unknown>[]>(`/${kind}/${id}/reviews`, { page });
 }
@@ -98,14 +138,24 @@ export function recommendations(kind: 'anime' | 'manga', id: number) {
   return get<Record<string, unknown>[]>(`/${kind}/${id}/recommendations`);
 }
 
+export interface RelationEntry {
+  mal_id: number;
+  type: string;
+  name: string;
+  images?: { jpg?: { image_url?: string; small_image_url?: string } };
+}
+
+export interface RelationGroup {
+  relation?: string;
+  entry?: RelationEntry[];
+}
+
 export function characters(kind: 'anime' | 'manga', id: number) {
   return get<Record<string, unknown>[]>(`/${kind}/${id}/characters`);
 }
 
 export function relations(kind: 'anime' | 'manga', id: number) {
-  return get<{ data?: { relation?: string; entry?: { mal_id: number; type: string; name: string }[] }[] }>(
-    `/${kind}/${id}/relations`
-  );
+  return get<RelationGroup[]>(`/${kind}/${id}/relations`);
 }
 
 /* ------------------------- profile / social ----------------------- */

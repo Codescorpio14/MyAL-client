@@ -89,6 +89,12 @@ function nodeToItem(kind: ListKind, node: ListNode, status?: ListStatus): Librar
     kind,
     episodes: node.num_episodes,
     chapters: node.num_chapters,
+    availableCount:
+      isAnime && /^finished[_ ]airing$/i.test(node.status ?? '')
+        ? node.num_episodes
+        : !isAnime && /^finished$/i.test(node.status ?? '')
+          ? node.num_chapters
+          : undefined,
     volumes: node.num_volumes,
     score: node.mean,
     genres: node.genres?.map((g) => g.name),

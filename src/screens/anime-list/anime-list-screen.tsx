@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams, usePathname } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Dimensions,
@@ -7,7 +7,6 @@ import {
   RefreshControl,
   Share,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,31 +27,23 @@ import {
   LibraryItem,
   ListKind,
   MANGA_ADAPTED_TYPES,
+  SORT_LABELS,
   SortOption,
   StatusKey,
   TOP_ANIME_TYPES,
   TOP_MANGA_TYPES,
   WorkMode,
 } from '@/api/types';
-import { AppBar } from '@/components/shell/app-bar';
-import { useOpenDrawer } from '@/components/shell/use-open-drawer';
+import { FloatingSearchBar } from '@/components/shell/floating-search-bar';
 import { Flyout, FlyoutRect } from '@/components/ui/flyout';
 import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
 import { AppText } from '@/components/ui/app-text';
 import { Ripple } from '@/components/ui/ripple';
-import { setSetting, useSettings } from '@/store/settings';
+import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/theme-context';
 import { OptionsDialog, ProgressDialog } from '@/screens/anime-list/dialogs';
-import { FabAction, FabMenu, FabMenuItem } from '@/screens/anime-list/fab-menu';
-import { CompactRow, GridCell, ItemActions, ListRow } from '@/screens/anime-list/items';
-import {
-  buildTitle,
-  defaultStatusInt,
-  modeConfig,
-  seasonLabel,
-  TitleContext,
-} from '@/screens/anime-list/list-config';
-import { DrawerSection, RightDrawer } from '@/screens/anime-list/right-drawer';
+import { CompactRow, GridCell, ItemActions, ListRow, SwipeableCard } from '@/screens/anime-list/items';
+import { defaultStatusInt, modeConfig } from '@/screens/anime-list/list-config';
 
 const LOAD_MORE_PAGES = 10;
 
@@ -107,18 +98,26 @@ const SCORE_OPTIONS: { key: string; label: string }[] = [
 
 type DialogState = { kind: 'status' | 'score' | 'progress'; item: LibraryItem } | null;
 
+type DropdownSection = 'filters' | 'sorting' | 'top' | 'display';
+type SeasonSelection = { year: number; name: 'winter' | 'spring' | 'summer' | 'fall' };
+
 /** Port of `AnimeListPageFragment` + `AnimeListViewModel` (all work modes). */
-export function AnimeListScreen() {
+export function AnimeListScreen({
+  initialMode = 'Anime',
+  season: selectedSeason,
+  header,
+}: {
+  initialMode?: WorkMode;
+  season?: SeasonSelection;
+  header?: React.ReactNode;
+}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const settings = useSettings();
-  const openDrawer = useOpenDrawer();
   const auth = useAuth();
   const params = useLocalSearchParams<ListParams>();
-  const pathname = usePathname();
 
-  const defaultMode = pathname === '/' && settings.defaultMenuTab === 'manga' ? 'Manga' : 'Anime';
-  const mode = (params.mode as WorkMode) || defaultMode;
+  const mode = (params.mode as WorkMode) || initialMode;
   const config = useMemo(() => modeConfig(mode), [mode]);
   const kind = config.kind;
 
@@ -131,32 +130,22 @@ export function AnimeListScreen() {
   const [descending, setDescending] = useState(() =>
     settings.listSortAscending ? false : autoDescending(config.defaultSort, config.isOwnList)
   );
-  const [hideNotCompleted, setHideNotCompleted] = useState(false);
   const [displayMode, setDisplayMode] = useState<DisplayMode>('IndefiniteGrid');
   const [query, setQuery] = useState('');
 
   const [topType, setTopType] = useState<string>(
     params.topType ?? params.type ?? (config.mode === 'TopAnime' ? 'General' : 'All')
   );
-  const [season, setSeason] = useState(() => {
-    const { year, name } = currentSeason();
+  const [localSeason] = useState<SeasonSelection>(() => {
+    const { year, season: name } = currentSeason();
     return { year, name };
   });
-  const [listSource, setListSource] = useState(params.listSource ?? (config.isOwnList ? auth.username : undefined));
+  const season = selectedSeason ?? localSeason;
+  const listSource = params.listSource ?? (config.isOwnList ? auth.username : undefined);
   const [stateMode, setStateMode] = useState(mode);
-  if (stateMode !== mode) {
-    setStateMode(mode);
-    setStatusInt(statusParam ? statusToInt(statusParam) : defaultStatusInt(config));
-    setSortOption(config.defaultSort);
-    setDescending(
-      settings.listSortAscending ? false : autoDescending(config.defaultSort, config.isOwnList)
-    );
-  }
 
   const genreId = params.genreId ? Number(params.genreId) : undefined;
   const studioId = params.studioId ? Number(params.studioId) : undefined;
-  const label = (params.label as string | undefined) ?? '';
-
   /* ------------------------ fetch state ------------------------- */
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -170,17 +159,32 @@ export function AnimeListScreen() {
       mode === 'AnimeByGenre' ||
       mode === 'AnimeByStudio'
   );
-  const [forceToken, setForceToken] = useState(0);
+
+  if (stateMode !== mode) {
+    setStateMode(mode);
+    setStatusInt(statusParam ? statusToInt(statusParam) : defaultStatusInt(config));
+    setTopType(params.topType ?? params.type ?? (mode === 'TopAnime' ? 'General' : 'All'));
+    setSortOption(config.defaultSort);
+    setDescending(
+      settings.listSortAscending ? false : autoDescending(config.defaultSort, config.isOwnList)
+    );
+    setCanLoadMore(
+      mode === 'TopAnime' ||
+        mode === 'TopManga' ||
+        mode === 'AnimeByGenre' ||
+        mode === 'AnimeByStudio'
+    );
+  }
 
   /* ------------------------- ui state --------------------------- */
-  const [section, setSection] = useState<DrawerSection | null>(null);
+  const [dropdown, setDropdown] = useState<{
+    section: DropdownSection;
+    anchor: FlyoutRect;
+  } | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [progressValue, setProgressValue] = useState(0);
   const [progressTotal, setProgressTotal] = useState<number | undefined>(undefined);
-  const [titleFlyout, setTitleFlyout] = useState<FlyoutRect | null>(null);
   const [rowMenu, setRowMenu] = useState<{ item: LibraryItem; rect: FlyoutRect } | null>(null);
-  const [sourceDialog, setSourceDialog] = useState(false);
-  const [sourceText, setSourceText] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -201,9 +205,8 @@ export function AnimeListScreen() {
       studioId,
       seasonYear: season.year,
       seasonName: season.name as 'winter' | 'spring' | 'summer' | 'fall',
-      force: forceToken > 0,
     }),
-    [mode, kind, topType, genreId, studioId, season.year, season.name, forceToken]
+    [mode, kind, topType, genreId, studioId, season.year, season.name]
   );
 
   /* --------------------------- load ----------------------------- */
@@ -232,7 +235,7 @@ export function AnimeListScreen() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, topType, genreId, studioId, season.year, season.name, listSource, forceToken]);
+  }, [mode, topType, genreId, studioId, season.year, season.name, listSource]);
 
   const onRefresh = useCallback(async () => {
     if (!settings.pullToRefreshEnabled) return;
@@ -278,10 +281,6 @@ export function AnimeListScreen() {
     let list = items;
     const key = config.isOwnList ? statusKeyFor(statusInt, kind) : null;
     if (key) list = list.filter((i) => i.myStatus === key);
-    if (mode === 'SeasonalAnime' && hideNotCompleted) {
-      // HideNotAired: keep only entries without a scheduled air day & known episode count
-      list = list.filter((i) => i.airDay === undefined && (i.episodes ?? 0) !== 0);
-    }
     const q = query.trim().toLowerCase();
     if (q) {
       list = list.filter(
@@ -291,7 +290,7 @@ export function AnimeListScreen() {
       );
     }
     return list;
-  }, [items, statusInt, kind, mode, config.isOwnList, hideNotCompleted, query]);
+  }, [items, statusInt, kind, config.isOwnList, query]);
 
   const displayItems = useMemo(() => {
     // naturalOrder + SortWatched = keep the API's index order
@@ -304,6 +303,32 @@ export function AnimeListScreen() {
     const updated = await applyListUpdate(item.kind, item, patch);
     setItems((prev) => prev.map((i) => (i.id === updated.id && i.kind === updated.kind ? updated : i)));
   }, []);
+
+  const updateProgress = useCallback(async (item: LibraryItem, progress: number) => {
+    const previous = item.myProgress ?? 0;
+    setItems((prev) =>
+      prev.map((current) =>
+        current.id === item.id && current.kind === item.kind
+          ? { ...current, myProgress: progress }
+          : current
+      )
+    );
+    try {
+      await updateItem(item, { progress });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Unable to update progress.';
+      setNotice(message);
+      setItems((prev) =>
+        prev.map((current) =>
+          current.id === item.id &&
+          current.kind === item.kind &&
+          current.myProgress === progress
+            ? { ...current, myProgress: previous }
+            : current
+        )
+      );
+    }
+  }, [updateItem]);
 
   const openItem = useCallback((item: LibraryItem) => {
     router.push({
@@ -327,111 +352,18 @@ export function AnimeListScreen() {
       },
       onInc: (item) => {
         const total = item.kind === 'anime' ? item.episodes : item.chapters;
-        setItems((prev) =>
-          prev.map((i) => {
-            if (i.id !== item.id || i.kind !== item.kind) return i;
-            const next = Math.min(total ?? (i.myProgress ?? 0) + 1, (i.myProgress ?? 0) + 1);
-            return { ...i, myProgress: next };
-          })
-        );
-        void updateItem(item, { progress: Math.min((item.myProgress ?? 0) + 1, total ?? Number.MAX_SAFE_INTEGER) });
+        const current = item.myProgress ?? 0;
+        const next = total && total > 0 ? Math.min(current + 1, total) : current + 1;
+        void updateProgress(item, next);
       },
       onDec: (item) => {
-        setItems((prev) =>
-          prev.map((i) => {
-            if (i.id !== item.id || i.kind !== item.kind) return i;
-            return { ...i, myProgress: Math.max(0, (i.myProgress ?? 0) - 1) };
-          })
-        );
-        void updateItem(item, { progress: Math.max(0, (item.myProgress ?? 0) - 1) });
+        void updateProgress(item, Math.max(0, (item.myProgress ?? 0) - 1));
       },
     }),
-    [openItem, updateItem]
+    [openItem, updateItem, updateProgress]
   );
 
   /* -------------------------- FAB ------------------------------- */
-  const onShuffle = useCallback(() => {
-    if (!displayItems.length) return;
-    const pick = displayItems[Math.floor(Math.random() * displayItems.length)];
-    openItem(pick);
-  }, [displayItems, openItem]);
-
-  const fabActions = useMemo<FabAction[]>(() => {
-    const actions: FabAction[] = [];
-    if (config.isOwnList) {
-      actions.push({ key: 'filter', icon: 'filter', onPress: () => setSection('filters') });
-    } else if (mode === 'SeasonalAnime') {
-      actions.push({ key: 'filter', icon: 'filter', onPress: () => setSection('seasonal') });
-    } else if (mode === 'TopAnime' || mode === 'TopManga' || mode === 'MangaAdapted') {
-      actions.push({ key: 'filter', icon: 'filter', onPress: () => setSection('top') });
-    }
-    if (config.sortingEnabled) {
-      actions.push({ key: 'sort', icon: 'sort', onPress: () => setSection('sorting') });
-    }
-    actions.push({ key: 'shuffle', icon: 'shuffle', onPress: onShuffle });
-    if (mode === 'SeasonalAnime') {
-      actions.push({ key: 'calendar', icon: 'calendar', onPress: () => setSection('seasonal') });
-    } else if (mode === 'TopAnime') {
-      actions.push({ key: 'top', icon: 'fav_outline', onPress: () => setSection('top') });
-    }
-    return actions;
-  }, [config.isOwnList, config.sortingEnabled, mode, onShuffle]);
-
-  const titleFilterItems = useMemo(() => {
-    if (config.isOwnList) {
-      return STATUS_INT_OPTIONS.map((i) => ({
-        key: String(i),
-        label:
-          i === 1
-            ? config.filter1Label
-            : i === 6
-              ? config.filter5Label
-              : statusToString(i, kind),
-        selected: statusInt === i,
-      }));
-    }
-    if (mode === 'TopAnime') {
-      return TOP_ANIME_TYPES.map((type) => ({ key: type, label: type, selected: topType === type }));
-    }
-    if (mode === 'TopManga') {
-      return TOP_MANGA_TYPES.map((type) => ({ key: type, label: type, selected: topType === type }));
-    }
-    if (mode === 'MangaAdapted') {
-      return MANGA_ADAPTED_TYPES.map((type) => ({
-        key: type,
-        label: type === 'AiringNow' ? 'Airing Now' : type === 'UpcomingAnime' ? 'Upcoming Anime' : 'All',
-        selected: topType === type,
-      }));
-    }
-    if (mode === 'SeasonalAnime') {
-      return [
-        ...['winter', 'spring', 'summer', 'fall'].map((name) => ({
-          key: name,
-          label: `${name[0].toUpperCase()}${name.slice(1)} ${season.year}`,
-          selected: season.name === name,
-        })),
-        { key: 'select', label: 'Select year…', selected: false },
-      ];
-    }
-    return [];
-  }, [config.isOwnList, config.filter1Label, config.filter5Label, kind, statusInt, mode, topType, season]);
-
-  const fabMenuItems = useMemo<FabMenuItem[]>(() => {
-    const itemsList: FabMenuItem[] = [];
-    if (config.listSourceEnabled) {
-      itemsList.push({ key: 'source', label: 'Set list source', onPress: () => setSourceDialog(true) });
-    }
-    itemsList.push({
-      key: 'loadDetails',
-      label: 'Load all details',
-      onPress: () => {
-        setNotice('Started pulling data in background...');
-      },
-    });
-    itemsList.push({ key: 'display', label: 'Display modes', onPress: () => setSection('display') });
-    return itemsList;
-  }, [config.listSourceEnabled]);
-
   /* ------------------------- dialogs ---------------------------- */
   const statusDialogOptions = useMemo(
     () =>
@@ -469,33 +401,149 @@ export function AnimeListScreen() {
   const gridCellWidth = Math.min(133 * gridCols, widthDp) / gridCols;
 
   const showEmpty = !loading && !loadError && displayItems.length === 0;
+  const filterSection: DropdownSection | null = config.isOwnList
+    ? 'filters'
+    : mode === 'TopAnime' || mode === 'TopManga' || mode === 'MangaAdapted'
+      ? 'top'
+      : null;
+  const menuItems = useMemo(() => {
+    if (!dropdown) return [];
+    if (dropdown.section === 'filters') {
+      return STATUS_INT_OPTIONS.map((status) => ({
+        key: `status:${status}`,
+        label:
+          status === 1
+            ? config.filter1Label
+            : status === 6
+              ? config.filter5Label
+              : statusToString(status, kind),
+        selected: statusInt === status,
+      }));
+    }
+    if (dropdown.section === 'top') {
+      const topTypes =
+        mode === 'TopAnime'
+          ? TOP_ANIME_TYPES
+          : mode === 'TopManga'
+            ? TOP_MANGA_TYPES
+            : MANGA_ADAPTED_TYPES;
+      return topTypes.map((type) => ({
+        key: `top:${type}`,
+        label:
+          type === 'AiringNow'
+            ? 'Airing Now'
+            : type === 'UpcomingAnime'
+              ? 'Upcoming Anime'
+              : type === 'All'
+                ? 'All'
+                : type,
+        selected: topType === type,
+      }));
+    }
+    if (dropdown.section === 'display') {
+      return [
+        { key: 'display:IndefiniteGrid', label: 'Grid', selected: displayMode === 'IndefiniteGrid' },
+        { key: 'display:IndefiniteList', label: 'Detailed list', selected: displayMode === 'IndefiniteList' },
+        { key: 'display:IndefiniteCompactList', label: 'Compact list', selected: displayMode === 'IndefiniteCompactList' },
+      ];
+    }
 
-  const titleCtx: TitleContext = {
-    listSource,
-    season: seasonLabel(season.name, season.year),
+    const options = Object.entries(SORT_LABELS)
+      .filter(([key]) => kind !== 'manga' || (key !== 'SortAirDay' && key !== 'SortSeason'))
+      .map(([key, label]) => ({
+        key: `sort:${key}`,
+        label: key === 'SortWatched' ? config.sort3Label : label,
+        selected: sortOption === key,
+      }));
+    return [
+      ...options,
+      {
+        key: 'display:IndefiniteGrid',
+        label: `Display: Grid${displayMode === 'IndefiniteGrid' ? ' ✓' : ''}`,
+      },
+      {
+        key: 'display:IndefiniteList',
+        label: `Display: Detailed list${displayMode === 'IndefiniteList' ? ' ✓' : ''}`,
+      },
+      {
+        key: 'display:IndefiniteCompactList',
+        label: `Display: Compact list${displayMode === 'IndefiniteCompactList' ? ' ✓' : ''}`,
+      },
+      {
+        key: 'direction',
+        label: descending ? 'Descending order: on' : 'Descending order: off',
+        selected: descending,
+      },
+    ];
+  }, [
+    dropdown,
+    config.filter1Label,
+    config.filter5Label,
+    config.sort3Label,
+    kind,
+    mode,
+    statusInt,
     topType,
-    adaptedType: topType,
-    genreName: mode === 'AnimeByGenre' ? label : undefined,
-    studioName: mode === 'AnimeByStudio' ? label : undefined,
+    displayMode,
+    sortOption,
+    descending,
+  ]);
+
+  const openDropdown = (section: DropdownSection, index: number, count: number) => {
+    const width = Dimensions.get('window').width;
+    setDropdown({
+      section,
+      anchor: {
+        x: width - 14 - (count - index) * 40,
+        y: insets.top + 8,
+        width: 40,
+        height: 52,
+      },
+    });
   };
-  const { title, subtitle } = buildTitle(config, statusInt, sortOption, titleCtx);
+
+  const selectDropdownItem = (key: string) => {
+    if (key.startsWith('status:')) {
+      setStatusInt(Number(key.slice('status:'.length)));
+    } else if (key.startsWith('sort:')) {
+      const option = key.slice('sort:'.length) as SortOption;
+      setSortOption(option);
+      setDescending(autoDescending(option, config.isOwnList));
+    } else if (key.startsWith('top:')) {
+      setTopType(key.slice('top:'.length));
+    } else if (key.startsWith('display:')) {
+      setDisplayMode(key.slice('display:'.length) as DisplayMode);
+    } else if (key === 'direction') {
+      setDescending((value) => !value);
+    }
+  };
 
   const renderItem = useCallback(
     ({ item }: { item: LibraryItem }) => {
       if (displayMode === 'IndefiniteGrid') {
         return (
-          <GridCell
-            item={item}
-            actions={itemActions}
-            width={Math.floor(gridCellWidth)}
-            allowAdd={config.isOwnList || mode === 'SeasonalAnime'}
-          />
+          <SwipeableCard item={item} actions={itemActions}>
+            <GridCell
+              item={item}
+              actions={itemActions}
+              width={Math.floor(gridCellWidth)}
+              allowAdd={config.isOwnList || mode === 'SeasonalAnime'}
+            />
+          </SwipeableCard>
         );
       }
       if (displayMode === 'IndefiniteCompactList') {
-        return <CompactRow item={item} actions={itemActions} />;
+        return (
+          <SwipeableCard item={item} actions={itemActions}>
+            <CompactRow item={item} actions={itemActions} />
+          </SwipeableCard>
+        );
       }
-      return <ListRow item={item} actions={itemActions} />;
+      return (
+        <SwipeableCard item={item} actions={itemActions}>
+          <ListRow item={item} actions={itemActions} />
+        </SwipeableCard>
+      );
     },
     [config.isOwnList, displayMode, itemActions, gridCellWidth, mode]
   );
@@ -513,18 +561,34 @@ export function AnimeListScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
-      <AppBar
-        title={title}
-        subtitle={subtitle}
-        onMenuPress={openDrawer}
-        onTitlePress={
-          titleFilterItems.length
-            ? () => setTitleFlyout({ x: 8, y: insets.top + 50, width: 210, height: 30 })
-            : undefined
-        }
-        onRefresh={() => void onRefresh()}
-        search={{ hint: 'Search in current list', value: query, onChange: setQuery }}
+      <FloatingSearchBar
+        placeholder={`Search ${kind === 'anime' ? 'Anime' : 'Manga'}`}
+        value={query}
+        onChangeText={setQuery}
+        actions={[
+          ...(filterSection ? [{
+            icon: 'filter' as const,
+            label: 'Filter by status',
+            onPress: () =>
+              openDropdown(
+                filterSection,
+                0,
+                (filterSection ? 1 : 0) + (config.sortingEnabled ? 1 : 0) + 1
+              ),
+          }] : []),
+          ...(config.sortingEnabled ? [{
+            icon: 'sort' as const,
+            label: 'Sort list',
+            onPress: () => openDropdown('sorting', filterSection ? 1 : 0, (filterSection ? 1 : 0) + 2),
+          }] : []),
+          {
+            icon: 'reload' as const,
+            label: 'Refresh list',
+            onPress: () => void onRefresh(),
+          },
+        ]}
       />
+      {header}
 
       {displayMode === 'IndefiniteGrid' ? (
         <FlatList
@@ -594,62 +658,16 @@ export function AnimeListScreen() {
         </View>
       ) : null}
 
-      <FabMenu actions={fabActions} menuItems={fabMenuItems} />
-
-      {section ? (
-        <RightDrawer
-          section={section}
-          onClose={() => setSection(null)}
-          config={config}
-          statusInt={statusInt}
-          onStatus={setStatusInt}
-          sortOption={sortOption}
-          onSort={(option) => {
-            setSortOption(option);
-            setDescending(autoDescending(option, config.isOwnList));
-          }}
-          descending={descending}
-          onDescending={(value) => {
-            setDescending(value);
-            setSetting('listSortAscending', !value);
-          }}
-          hideNotCompleted={hideNotCompleted}
-          onHideNotCompleted={setHideNotCompleted}
-          displayMode={displayMode}
-          onDisplayMode={setDisplayMode}
-          topType={topType}
-          onTopType={(t) => {
-            setTopType(t);
-            setSection(null);
-          }}
-          season={season}
-          onSeason={(year, name) => {
-            setSeason({ year, name });
-            setSection(null);
-          }}
+      {dropdown ? (
+        <Flyout
+          visible
+          anchor={dropdown.anchor}
+          items={menuItems}
+          minWidth={170}
+          onSelect={selectDropdownItem}
+          onClose={() => setDropdown(null)}
         />
       ) : null}
-
-      {/* The title flyout matches each work mode: status, top type, or season. */}
-      <Flyout
-        visible={titleFlyout !== null}
-        anchor={titleFlyout}
-        items={titleFilterItems}
-        onSelect={(key) => {
-          if (config.isOwnList) {
-            setStatusInt(Number(key));
-          } else if (mode === 'TopAnime' || mode === 'TopManga' || mode === 'MangaAdapted') {
-            setTopType(key);
-          } else if (mode === 'SeasonalAnime') {
-            if (key === 'select') {
-              setSection('seasonal');
-            } else {
-              setSeason((current) => ({ ...current, name: key }));
-            }
-          }
-        }}
-        onClose={() => setTitleFlyout(null)}
-      />
 
       {/* Row long-press flyout */}
       <Flyout
@@ -721,62 +739,6 @@ export function AnimeListScreen() {
         onCancel={() => setDialog(null)}
       />
 
-      {/* Set list source dialog (TextInputDialog port) */}
-      {sourceDialog ? (
-        <View style={styles.sourceScrim}>
-          <View style={[styles.sourceCard, { backgroundColor: theme.brush.flyoutBackground }]}>
-            <AppText size={theme.fontSize.dialogTitle} color={theme.brush.text}>
-              Set list source
-            </AppText>
-            <AppText size={theme.fontSize.normal} color={theme.brush.settingsSubtitle} style={{ marginTop: 6 }}>
-              View someone else{'\u2019'}s list by entering their username.
-            </AppText>
-            <TextInput
-              autoFocus
-              value={sourceText}
-              onChangeText={setSourceText}
-              placeholder={auth.username || 'username'}
-              placeholderTextColor={theme.brush.settingsSubtitle}
-              selectionColor={theme.accentColor}
-              onSubmitEditing={() => {
-                if (sourceText.trim().length > 2) {
-                  setListSource(sourceText.trim());
-                  setForceToken((t) => t + 1);
-                }
-                setSourceDialog(false);
-              }}
-              style={[
-                styles.sourceInput,
-                {
-                  backgroundColor: theme.brush.animeItemInnerBackground,
-                  color: theme.brush.text,
-                  fontSize: theme.fontSize.normal,
-                },
-              ]}
-            />
-            <View style={styles.sourceButtons}>
-              <Ripple onPress={() => setSourceDialog(false)} style={styles.dialogBtn}>
-                <AppText size={theme.fontSize.normal} color={theme.accentColor} style={styles.dialogLabel}>
-                  CANCEL
-                </AppText>
-              </Ripple>
-              <Ripple
-                onPress={() => {
-                  if (sourceText.trim().length > 2) {
-                    setListSource(sourceText.trim());
-                    setForceToken((t) => t + 1);
-                  }
-                  setSourceDialog(false);
-                }}
-                style={styles.dialogBtn}>
-                <AppText size={theme.fontSize.normal} color={theme.accentColor} style={styles.dialogLabel}>
-                  GO
-                </AppText>
-              </Ripple>
-            </View>
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -807,34 +769,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     elevation: 6,
   },
-  sourceScrim: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#00000099',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  sourceCard: {
-    width: '100%',
-    maxWidth: 360,
-    borderRadius: 10,
-    padding: 20,
-    elevation: 8,
-  },
-  sourceInput: {
-    borderRadius: 4,
-    marginTop: 12,
-    paddingHorizontal: 12,
-  },
-  sourceButtons: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginTop: 8,
-  },
-  dialogBtn: {
-    paddingHorizontal: 12,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  dialogLabel: { letterSpacing: 0.8 },
 });

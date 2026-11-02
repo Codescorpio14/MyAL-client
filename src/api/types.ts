@@ -145,6 +145,8 @@ export interface LibraryItem {
   /** Global/runtime */
   episodes?: number;
   chapters?: number;
+  /** Episodes or chapters known to have been released, distinct from announced totals. */
+  availableCount?: number;
   volumes?: number;
   score?: number;
   /** List state — absent for entries not in the user's list. */

@@ -16,7 +16,7 @@ import { ThemeProvider, useTheme } from "@/theme/theme-context";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /**
- * Maps our token-based theme onto the react-navigation theme so drawers,
+ * Maps our token-based theme onto the react-navigation theme so tabs,
  * headers and ripples pick up the selected accent/light-dark mode.
  */
 function useNavigationTheme() {

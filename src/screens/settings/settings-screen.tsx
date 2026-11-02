@@ -10,7 +10,7 @@ import { Ripple } from '@/components/ui/ripple';
 import { useTheme } from '@/theme/theme-context';
 
 const SECTIONS = [
-  { key: 'general', title: 'General', subtitle: 'Appearance, home page, list behavior, and caching' },
+  { key: 'general', title: 'General', subtitle: 'Appearance, list behavior, and caching' },
   { key: 'calendar', title: 'Calendar', subtitle: 'Schedule filters and calendar behavior' },
   { key: 'notifications', title: 'Notifications', subtitle: 'Notification settings and preferences' },
   { key: 'friends', title: 'Friends', subtitle: 'Friends and feed preferences' },

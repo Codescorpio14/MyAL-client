@@ -22,6 +22,7 @@ interface AppBarProps {
   subtitle?: string;
   /** Tapping the status/title opens the page's filter flyout. */
   onTitlePress?: () => void;
+  /** Retained for callers; the former drawer button is no longer shown. */
   onMenuPress?: () => void;
   /** Rendered only when provided (binds `RefreshButtonVisibility`). */
   onRefresh?: () => void;
@@ -30,16 +31,11 @@ interface AppBarProps {
   right?: React.ReactNode;
 }
 
-/**
- * The single global app bar from `MainPage.xml`:
- * 50dp bar (`?BrushAppBarUpper`, elevation 5), hamburger, 15sp title +
- * 13sp subtitle, collapsible SearchView and refresh button.
- */
+/** Compact title bar retained on secondary screens, with optional search and refresh actions. */
 export function AppBar({
   title,
   subtitle,
   onTitlePress,
-  onMenuPress,
   onRefresh,
   search,
   right,
@@ -60,18 +56,9 @@ export function AppBar({
           backgroundColor: theme.brush.appBarUpper,
           elevation: 5,
         },
-      ]}>
+      ]}
+    >
       <View style={styles.row}>
-        <Ripple
-          borderless
-          onPress={searchOpen ? () => {
-            setSearchOpen(false);
-            search?.onClose?.();
-          } : onMenuPress}
-          style={styles.square50}>
-          <AppIcon name={searchOpen ? 'close' : 'hamburger'} size={24} color={glyphColor} />
-        </Ripple>
-
         {searchOpen && search ? (
           <TextInput
             ref={inputRef}
@@ -108,10 +95,15 @@ export function AppBar({
           <Ripple
             borderless
             onPress={() => {
-              setSearchOpen(true);
+              if (searchOpen) {
+                setSearchOpen(false);
+                search.onClose?.();
+              } else {
+                setSearchOpen(true);
+              }
             }}
             style={styles.square50}>
-            <AppIcon name="search" size={24} color={glyphColor} />
+            <AppIcon name={searchOpen ? 'close' : 'search'} size={24} color={glyphColor} />
           </Ripple>
         ) : null}
 

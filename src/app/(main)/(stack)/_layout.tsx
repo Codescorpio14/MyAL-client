@@ -1,10 +1,7 @@
 import { Stack } from 'expo-router';
 import React from 'react';
 
-/**
- * Back-stack for the content area (`NavMgr` in the original): the drawer's
- * root pages plus pushed detail/search pages, all under the global app bar.
- */
+/** Detail and utility routes available from the Others tab. */
 export default function StackLayout() {
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
@@ -25,7 +22,6 @@ export default function StackLayout() {
       <Stack.Screen name="history" />
       <Stack.Screen name="club-details" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="search" />
-      <Stack.Screen name="calendar" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="settings-section" options={{ animation: 'slide_from_right' }} />
     </Stack>

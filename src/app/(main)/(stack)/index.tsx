@@ -1,8 +1,7 @@
 import React from 'react';
 
-import { AnimeListScreen } from '@/screens/anime-list/anime-list-screen';
+import { OthersScreen } from '@/screens/others/others-screen';
 
-/** Drawer home — anime or manga list per `Settings.DefaultMenuTab`. */
-export default function IndexRoute() {
-  return <AnimeListScreen />;
+export default function OthersRoute() {
+  return <OthersScreen />;
 }
