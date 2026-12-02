@@ -147,7 +147,21 @@ export function availableEpisodeCount(id: number): Promise<number | null> {
 }
 
 export function reviews(kind: 'anime' | 'manga', id: number, page = 1) {
-  return get<Record<string, unknown>[]>(`/${kind}/${id}/reviews`, { page });
+  return cachedQuery(
+    'tenrai',
+    `reviews_${kind}_${id}_${page}`,
+    () => get<TenraiReview[]>(`/${kind}/${id}/reviews`, { page }),
+    { ttlDays: 1 }
+  );
+}
+
+export interface TenraiReview {
+  mal_id: number;
+  score?: number;
+  review?: string;
+  date?: string;
+  user?: { username?: string };
+  reactions?: { overall?: number };
 }
 
 export function recommendations(kind: 'anime' | 'manga', id: number) {

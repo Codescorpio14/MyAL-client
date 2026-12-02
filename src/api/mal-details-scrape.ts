@@ -94,21 +94,37 @@ function voiceActorsIn(html: string): ScrappedPerson[] {
     const name = textOf(anchor);
     const id = idMatch ? Number(idMatch[1]) : NaN;
     if (!Number.isSafeInteger(id) || !name || people.has(id)) continue;
-    people.set(id, { id, name, imageUrl: imageFrom(row), details: [], credits: [] });
+    const language = textOf(group1(row, /<small\b[^>]*>([\s\S]*?)<\/small>/i));
+    people.set(id, {
+      id,
+      name,
+      imageUrl: imageFrom(row),
+      details: language ? [language] : [],
+      credits: [],
+    });
   }
   return [...people.values()];
 }
 
 function biographyFrom(html: string): { biography: string; spoilers: string } {
-  const table = balancedBlocks(html, 'table')[0] ?? '';
-  const cells = balancedBlocks(table, 'td');
-  const content = cells[1] ?? table;
-  const spoilerBlocks = balancedBlocks(content, 'div', (open) => /class=["'][^"']*\bspoiler\b/i.test(open));
+  const headingIndex = html.search(/<h2\b[^>]*class=["'][^"']*\bnormal_header\b[^"']*["'][^>]*>/i);
+  let content = headingIndex < 0 ? html : html.slice(headingIndex);
+  content = content.replace(/^<h2\b[^>]*>[\s\S]*?<\/h2>/i, '');
+  const voiceActorsIndex = content.search(/<div\b[^>]*class=["'][^"']*\bnormal_header\b[^"']*["'][^>]*>\s*Voice Actors\s*<\/div>/i);
+  if (voiceActorsIndex >= 0) content = content.slice(0, voiceActorsIndex);
+
+  const spoilerBlocks = [
+    ...balancedBlocks(content, 'div', (open) => /class=["'][^"']*\bspoiler\b/i.test(open)),
+    ...balancedBlocks(content, 'span', (open) => /class=["'][^"']*\bspoiler\b/i.test(open)),
+  ];
   let cleanContent = content;
   for (const block of spoilerBlocks) cleanContent = cleanContent.replace(block, ' ');
-  cleanContent = cleanContent.replace(/<table\b[\s\S]*?<\/table>/gi, ' ');
+  for (const table of balancedBlocks(cleanContent, 'table')) {
+    cleanContent = cleanContent.replace(table, ' ');
+  }
+  cleanContent = cleanContent.replace(/<div\b[^>]*style=["'][^"']*(?:padding:\s*20px|display:\s*inline-block)[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, ' ');
   const biography = textOf(cleanContent)
-    .replace(/^.*?(?:Biography|Profile)\s*/i, '')
+    .replace(/^(?:\s|<br\s*\/?>|<[^>]+>)*?(?:Biography|Profile)\s*/i, '')
     .trim();
   return { biography, spoilers: spoilerBlocks.map(textOf).filter(Boolean).join('\n\n') };
 }
@@ -116,15 +132,18 @@ function biographyFrom(html: string): { biography: string; spoilers: string } {
 export function fetchCharacterDetails(id: number): Promise<ScrappedCharacter> {
   return cachedQuery(
     'scrape',
-    `character_details_${id}`,
+    `character_details_v2_${id}`,
     async () => {
       const html = await malPage(`character/${id}`);
       const table = balancedBlocks(html, 'table')[0] ?? '';
       const cells = balancedBlocks(table, 'td');
       const left = cells[0] ?? html;
-      const { biography, spoilers } = biographyFrom(html);
+      const right = cells[1] ?? html;
+      const { biography, spoilers } = biographyFrom(right);
       const entries = entriesIn(left);
-      const voiceActors = voiceActorsIn(cells[1] ?? html);
+      const voiceActorsHeading = /<div\b[^>]*class=["'][^"']*\bnormal_header\b[^"']*["'][^>]*>\s*Voice Actors\s*<\/div>/i.exec(right);
+      const voiceActorsSection = voiceActorsHeading ? right.slice(voiceActorsHeading.index + voiceActorsHeading[0].length) : '';
+      const voiceActors = voiceActorsIn(voiceActorsSection);
       const favs = /([\d,]+)\s+favorites?/i.exec(html)?.[1];
       return {
         id,

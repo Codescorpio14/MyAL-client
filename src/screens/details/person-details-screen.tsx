@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -15,6 +15,9 @@ export function PersonDetailsScreen() {
   const theme = useTheme();
   const openDrawer = useOpenDrawer();
   const { id, title } = useLocalSearchParams<{ id?: string; title?: string }>();
+  const pathname = usePathname();
+  const stackBase = pathname.startsWith('/anime/') ? '/anime' : pathname.startsWith('/manga/') ? '/manga' : '';
+  const detailsPath = stackBase ? `${stackBase}/details` as '/anime/details' | '/manga/details' : '/details';
   const personId = Number(id);
   const validId = Number.isSafeInteger(personId) && personId > 0;
   const [person, setPerson] = useState<ScrappedPerson | null>(null);
@@ -75,7 +78,12 @@ export function PersonDetailsScreen() {
             {person.credits.length ? person.credits.map((entry) => (
               <Ripple
                 key={`${entry.kind}-${entry.id}`}
-                onPress={() => router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.title)}`)}
+                onPress={() =>
+                  router.push({
+                    pathname: detailsPath,
+                    params: { kind: entry.kind, id: String(entry.id), title: entry.title },
+                  })
+                }
                 style={[styles.credit, { backgroundColor: theme.brush.animeItemBackground }]}>
                 <RemoteImage uri={entry.imageUrl} style={styles.creditImage} />
                 <View style={styles.creditText}>
@@ -118,9 +126,9 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingBottom: 24 },
-  profile: { flexDirection: 'row', minHeight: 150, padding: 12 },
-  portrait: { width: 105, height: 145 },
-  profileText: { flex: 1, justifyContent: 'center', paddingHorizontal: 14, gap: 8 },
+  profile: { flexDirection: 'row', minHeight: 200, padding: 12, margin: 10, borderRadius: 12, gap: 14 },
+  portrait: { width: 130, height: 176, borderRadius: 8 },
+  profileText: { flex: 1, justifyContent: 'flex-start', paddingTop: 8, paddingHorizontal: 0, gap: 8 },
   section: { paddingHorizontal: 12, paddingBottom: 12 },
   sectionTitle: { marginTop: 14, marginBottom: 8 },
   info: { paddingVertical: 4 },

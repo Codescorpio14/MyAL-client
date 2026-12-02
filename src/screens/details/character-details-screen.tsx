@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -8,18 +8,22 @@ import { AppText } from '@/components/ui/app-text';
 import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
 import { RemoteImage } from '@/components/ui/remote-image';
 import { Ripple } from '@/components/ui/ripple';
-import { ScrappedCharacter, ScrappedEntry, ScrappedPerson, fetchCharacterDetails } from '@/api/mal-details-scrape';
+import { ScrappedCharacter, ScrappedEntry, fetchCharacterDetails } from '@/api/mal-details-scrape';
 import { useTheme } from '@/theme/theme-context';
 
 export function CharacterDetailsScreen() {
   const theme = useTheme();
   const openDrawer = useOpenDrawer();
   const { id, title } = useLocalSearchParams<{ id?: string; title?: string }>();
+  const pathname = usePathname();
+  const stackBase = pathname.startsWith('/anime/') ? '/anime' : pathname.startsWith('/manga/') ? '/manga' : '';
+  const detailsPath = stackBase ? `${stackBase}/details` as '/anime/details' | '/manga/details' : '/details';
   const characterId = Number(id);
   const validId = Number.isSafeInteger(characterId) && characterId > 0;
   const [character, setCharacter] = useState<ScrappedCharacter | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [spoilersVisible, setSpoilersVisible] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -67,7 +71,7 @@ export function CharacterDetailsScreen() {
           {character.biography ? (
             <View style={styles.section}>
               <SectionTitle>Biography</SectionTitle>
-              <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.bodyText}>
+              <AppText size={theme.fontSize.normal} color={theme.brush.text} style={[styles.bodyText, { backgroundColor: theme.brush.hamburgerInnerBackground }]}>
                 {character.biography}
               </AppText>
             </View>
@@ -75,25 +79,26 @@ export function CharacterDetailsScreen() {
 
           {character.spoilers ? (
             <View style={styles.section}>
-              <SectionTitle>Spoiler information</SectionTitle>
-              <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.bodyText}>
-                {character.spoilers}
-              </AppText>
+              <Ripple
+                accessibilityRole="button"
+                accessibilityState={{ expanded: spoilersVisible }}
+                onPress={() => setSpoilersVisible((visible) => !visible)}
+                style={[styles.spoilerToggle, { backgroundColor: theme.brush.hamburgerInnerBackground }]}>
+                <SectionTitle>{spoilersVisible ? 'Hide spoilers' : 'Show spoiler information'}</SectionTitle>
+                <AppText size={theme.fontSize.normal} color={theme.accentColor}>
+                  {spoilersVisible ? '−' : '+'}
+                </AppText>
+              </Ripple>
+              {spoilersVisible ? (
+                <AppText size={theme.fontSize.normal} color={theme.brush.text} style={[styles.bodyText, { backgroundColor: theme.brush.hamburgerInnerBackground }]}>
+                  {character.spoilers}
+                </AppText>
+              ) : null}
             </View>
           ) : null}
 
-          <EntrySection title="Animeography" entries={character.animeography} />
-          <EntrySection title="Mangaography" entries={character.mangaography} />
-          <View style={styles.section}>
-            <SectionTitle>Voice actors</SectionTitle>
-            {character.voiceActors.length ? character.voiceActors.map((person) => (
-              <PersonRow key={person.id} person={person} />
-            )) : (
-              <AppText size={theme.fontSize.normal} color={theme.brush.settingsSubtitle}>
-                No voice actors were listed.
-              </AppText>
-            )}
-          </View>
+          <EntrySection title="Animeography" entries={character.animeography} detailsPath={detailsPath} />
+          <EntrySection title="Mangaography" entries={character.mangaography} detailsPath={detailsPath} />
         </ScrollView>
       ) : null}
       {failed || !validId ? <EmptyState title="Could not load character details" message={`MAL character #${characterId}`} style={StyleSheet.absoluteFill} /> : null}
@@ -102,7 +107,15 @@ export function CharacterDetailsScreen() {
   );
 }
 
-function EntrySection({ title, entries }: { title: string; entries: ScrappedEntry[] }) {
+function EntrySection({
+  title,
+  entries,
+  detailsPath,
+}: {
+  title: string;
+  entries: ScrappedEntry[];
+  detailsPath: '/anime/details' | '/manga/details' | '/details';
+}) {
   const theme = useTheme();
   return (
     <View style={styles.section}>
@@ -110,7 +123,12 @@ function EntrySection({ title, entries }: { title: string; entries: ScrappedEntr
       {entries.length ? entries.map((entry) => (
         <Ripple
           key={`${entry.kind}-${entry.id}`}
-          onPress={() => router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.title)}`)}
+          onPress={() =>
+            router.push({
+              pathname: detailsPath,
+              params: { kind: entry.kind, id: String(entry.id), title: entry.title },
+            })
+          }
           style={[styles.entry, { backgroundColor: theme.brush.animeItemBackground }]}>
           <RemoteImage uri={entry.imageUrl} style={styles.entryImage} />
           <View style={styles.entryText}>
@@ -133,20 +151,6 @@ function EntrySection({ title, entries }: { title: string; entries: ScrappedEntr
   );
 }
 
-function PersonRow({ person }: { person: ScrappedPerson }) {
-  const theme = useTheme();
-  return (
-    <Ripple
-      onPress={() => router.push(`/person-details?id=${person.id}&title=${encodeURIComponent(person.name)}`)}
-      style={[styles.entry, { backgroundColor: theme.brush.animeItemBackground }]}>
-      <RemoteImage uri={person.imageUrl} style={styles.personImage} />
-      <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.entryText}>
-        {person.name}
-      </AppText>
-    </Ripple>
-  );
-}
-
 function SectionTitle({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   return (
@@ -159,14 +163,14 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingBottom: 24 },
-  profile: { flexDirection: 'row', minHeight: 150, padding: 12 },
-  portrait: { width: 105, height: 145 },
-  profileText: { flex: 1, justifyContent: 'center', paddingHorizontal: 14, gap: 8 },
+  profile: { flexDirection: 'row', minHeight: 200, padding: 12, borderRadius: 12, margin: 10, gap: 14 },
+  portrait: { width: 130, height: 176, borderRadius: 8 },
+  profileText: { flex: 1, justifyContent: 'flex-start', paddingTop: 8, gap: 8 },
   section: { paddingHorizontal: 12, paddingBottom: 8 },
   sectionTitle: { marginTop: 14, marginBottom: 8 },
-  bodyText: { lineHeight: 21 },
+  bodyText: { lineHeight: 21, padding: 12, borderRadius: 10 },
+  spoilerToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 10 },
   entry: { flexDirection: 'row', alignItems: 'center', padding: 8, minHeight: 76, marginBottom: 4 },
   entryImage: { width: 54, height: 64 },
-  personImage: { width: 54, height: 64 },
   entryText: { flex: 1, paddingHorizontal: 10 },
 });

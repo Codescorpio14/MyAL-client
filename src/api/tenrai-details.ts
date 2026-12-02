@@ -1,3 +1,4 @@
+import { cachedQuery } from '@/api/cache';
 import { RequestGate, withRetries } from '@/api/http';
 
 /**
@@ -159,28 +160,35 @@ interface RawEpisode {
 
 /** Fetch up to 10 pages of episodes (mirrors AnimeEpisodesQuery). */
 export async function fetchEpisodes(id: number): Promise<EpisodeRowData[]> {
-  const out: EpisodeRowData[] = [];
-  for (let page = 1; page <= 10; page += 1) {
-    const res = await tenraiFetch<{ data?: RawEpisode[]; pagination?: { has_next_page?: boolean } }>(
-      `/anime/${id}/episodes?page=${page}`,
-    );
-    const rows = Array.isArray(res?.data) ? res.data : [];
-    for (const ep of rows) {
-      if (ep?.mal_id == null) continue;
-      out.push({
-        id: ep.mal_id,
-        title: ep.title ?? '',
-        filler: ep.filler,
-        recap: ep.recap,
-        url: ep.url,
-        forumUrl: ep.forum_url,
-        titleJapanese: ep.title_japanese ?? undefined,
-        titleRomaji: ep.title_romaji ?? undefined,
-      });
-    }
-    if (!res?.pagination?.has_next_page || rows.length === 0) break;
-  }
-  return out;
+  return cachedQuery(
+    'tenrai',
+    `anime_episodes_${id}`,
+    async () => {
+      const out: EpisodeRowData[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const res = await tenraiFetch<{ data?: RawEpisode[]; pagination?: { has_next_page?: boolean } }>(
+          `/anime/${id}/episodes?page=${page}`,
+        );
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        for (const ep of rows) {
+          if (ep?.mal_id == null) continue;
+          out.push({
+            id: ep.mal_id,
+            title: ep.title ?? '',
+            filler: ep.filler,
+            recap: ep.recap,
+            url: ep.url,
+            forumUrl: ep.forum_url,
+            titleJapanese: ep.title_japanese ?? undefined,
+            titleRomaji: ep.title_romaji ?? undefined,
+          });
+        }
+        if (!res?.pagination?.has_next_page || rows.length === 0) break;
+      }
+      return out;
+    },
+    { ttlDays: 1 }
+  );
 }
 
 export interface ThemeList {
@@ -190,16 +198,12 @@ export interface ThemeList {
 
 /** OP/ED lists from Tenrai (/anime/{id}/themes → {data:{openings,endings}}). */
 export async function fetchThemes(id: number): Promise<ThemeList> {
-  try {
-    const res = await tenraiFetch<{ data?: { openings?: string[]; endings?: string[] } }>(
-      `/anime/${id}/themes`,
-    );
-    const data = res?.data;
-    return {
-      openings: Array.isArray(data?.openings) ? data.openings : [],
-      endings: Array.isArray(data?.endings) ? data.endings : [],
-    };
-  } catch {
-    return { openings: [], endings: [] };
-  }
+  const res = await tenraiFetch<{ data?: { openings?: string[]; endings?: string[] } }>(
+    `/anime/${id}/themes`,
+  );
+  const data = res?.data;
+  return {
+    openings: Array.isArray(data?.openings) ? data.openings : [],
+    endings: Array.isArray(data?.endings) ? data.endings : [],
+  };
 }
