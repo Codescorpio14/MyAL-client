@@ -1,22 +1,22 @@
-import { router } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { FlatList, StyleSheet, View } from "react-native";
 
 import {
   CommunityRecommendation,
   fetchCommunityRecommendations,
-} from '@/api/scrape';
-import { AppBar } from '@/components/shell/app-bar';
-import { useOpenDrawer } from '@/components/shell/use-open-drawer';
-import { AppText } from '@/components/ui/app-text';
-import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
-import { RemoteImage } from '@/components/ui/remote-image';
-import { Ripple } from '@/components/ui/ripple';
-import { TabDef, TabStrip } from '@/components/ui/tab-strip';
-import { useTheme } from '@/theme/theme-context';
+} from "@/api/scrape";
+import { AppBar } from "@/components/shell/app-bar";
+import { useOpenDrawer } from "@/components/shell/use-open-drawer";
+import { AppText } from "@/components/ui/app-text";
+import { EmptyState, LoadingOverlay } from "@/components/ui/overlays";
+import { RemoteImage } from "@/components/ui/remote-image";
+import { Ripple } from "@/components/ui/ripple";
+import { TabDef, TabStrip } from "@/components/ui/tab-strip";
+import { useTheme } from "@/theme/theme-context";
 
-type Kind = 'anime' | 'manga';
+type Kind = "anime" | "manga";
 interface RecommendationCardData {
   id: number;
   kind: Kind;
@@ -29,7 +29,9 @@ interface RecommendationCardData {
   sourceKind: Kind;
 }
 
-function fromCommunity(rows: CommunityRecommendation[]): RecommendationCardData[] {
+function fromCommunity(
+  rows: CommunityRecommendation[],
+): RecommendationCardData[] {
   return rows.map((item) => ({
     id: item.id,
     kind: item.kind,
@@ -60,17 +62,23 @@ function RecommendationPosterCard({
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${title}`}
       onPress={onPress}
-      style={[styles.posterCard, { backgroundColor: theme.brush.appBars }]}>
+      style={[styles.posterCard, { backgroundColor: theme.brush.appBars }]}
+    >
       <RemoteImage uri={imageUrl} style={StyleSheet.absoluteFill} />
       <LinearGradient
         pointerEvents="none"
-        colors={['transparent', 'rgba(0,0,0,0.88)']}
+        colors={["transparent", "rgba(0,0,0,0.88)"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
         style={styles.posterGradient}
       />
       <View style={styles.posterLabel}>
-        <AppText size={theme.fontSize.tiny} weight="medium" color="#fff" numberOfLines={1}>
+        <AppText
+          size={theme.fontSize.tiny}
+          weight="medium"
+          color="#fff"
+          numberOfLines={1}
+        >
           {label}
         </AppText>
       </View>
@@ -79,7 +87,8 @@ function RecommendationPosterCard({
         weight="medium"
         color="#fff"
         numberOfLines={2}
-        style={styles.posterTitle}>
+        style={styles.posterTitle}
+      >
         {title}
       </AppText>
     </Ripple>
@@ -89,26 +98,35 @@ function RecommendationPosterCard({
 export function RecommendationsScreen() {
   const theme = useTheme();
   const openDrawer = useOpenDrawer();
-  const [kind, setKind] = useState<Kind>('anime');
+  const [kind, setKind] = useState<Kind>("anime");
   const [items, setItems] = useState<RecommendationCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async (force = false) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = fromCommunity(await fetchCommunityRecommendations(kind, force));
-      setItems(data);
-    } catch (cause) {
-      setItems([]);
-      setError(cause instanceof Error ? cause.message : 'Unable to load recommendations.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [kind]);
+  const load = useCallback(
+    async (force = false) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = fromCommunity(
+          await fetchCommunityRecommendations(kind, force),
+        );
+        setItems(data);
+      } catch (cause) {
+        setItems([]);
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Unable to load recommendations.",
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [kind],
+  );
 
   useEffect(() => {
     let active = true;
@@ -119,7 +137,11 @@ export function RecommendationsScreen() {
       } catch (cause) {
         if (!active) return;
         setItems([]);
-        setError(cause instanceof Error ? cause.message : 'Unable to load recommendations.');
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Unable to load recommendations.",
+        );
       } finally {
         if (active) {
           setLoading(false);
@@ -138,28 +160,51 @@ export function RecommendationsScreen() {
   }, [load]);
 
   const kindTabs: TabDef[] = [
-    { key: 'anime', label: 'Anime' },
-    { key: 'manga', label: 'Manga' },
+    { key: "anime", label: "Anime" },
+    { key: "manga", label: "Manga" },
   ];
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
-      <AppBar title="Recommendations" onMenuPress={openDrawer} onRefresh={() => void refresh()} />
-      <TabStrip tabs={kindTabs} activeKey={kind} onChange={(key) => setKind(key as Kind)} height={theme.dimens.tabStripHeight} />
+    <View
+      style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}
+    >
+      <AppBar
+        title="Recommendations"
+        onMenuPress={openDrawer}
+        onRefresh={() => void refresh()}
+      />
+      <TabStrip
+        tabs={kindTabs}
+        activeKey={kind}
+        onChange={(key) => setKind(key as Kind)}
+        height={theme.dimens.tabStripHeight}
+      />
       {error && !loading ? (
-        <EmptyState icon="recom" title="Could not load recommendations" message={error} style={styles.flex} />
+        <EmptyState
+          icon="recom"
+          title="Could not load recommendations"
+          message={error}
+          style={styles.flex}
+        />
       ) : !loading && items.length === 0 ? (
-        <EmptyState icon="recom" title="No recommendations found" style={styles.flex} />
+        <EmptyState
+          icon="recom"
+          title="No recommendations found"
+          style={styles.flex}
+        />
       ) : (
         <FlatList
           data={items}
           keyExtractor={(item, index) => `${item.kind}-${item.id}-${index}`}
           contentContainerStyle={items.length ? styles.list : styles.flex}
           renderItem={({ item, index }) => {
-            const cardBackground = index % 2 === 0 ? theme.brush.rowAlternate1 : theme.brush.rowAlternate2;
+            const cardBackground =
+              index % 2 === 0
+                ? theme.brush.rowAlternate1
+                : theme.brush.rowAlternate2;
             const openDetails = (id: number, mediaKind: Kind, title: string) =>
               router.push({
-                pathname: '/details',
+                pathname: "/details",
                 params: { kind: mediaKind, id: String(id), title },
               });
 
@@ -171,15 +216,27 @@ export function RecommendationsScreen() {
                     backgroundColor: cardBackground,
                     borderColor: theme.brush.detailsGeneralBorder,
                   },
-                ]}>
+                ]}
+              >
                 <View style={styles.comparisonRow}>
                   <RecommendationPosterCard
                     label="IF YOU LIKE"
                     imageUrl={item.sourceImageUrl}
                     title={item.sourceTitle}
-                    onPress={() => openDetails(item.sourceId, item.sourceKind, item.sourceTitle)}
+                    onPress={() =>
+                      openDetails(
+                        item.sourceId,
+                        item.sourceKind,
+                        item.sourceTitle,
+                      )
+                    }
                   />
-                  <AppText size={theme.fontSize.medium} weight="medium" color={theme.accentColor} style={styles.arrow}>
+                  <AppText
+                    size={theme.fontSize.medium}
+                    weight="medium"
+                    color={theme.accentColor}
+                    style={styles.arrow}
+                  >
                     →
                   </AppText>
                   <RecommendationPosterCard
@@ -190,7 +247,10 @@ export function RecommendationsScreen() {
                   />
                 </View>
                 {item.description ? (
-                  <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+                  <AppText
+                    size={theme.fontSize.small}
+                    color={theme.brush.settingsSubtitle}
+                  >
                     {item.description}
                   </AppText>
                 ) : null}
@@ -208,18 +268,39 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flexGrow: 1 },
   list: { padding: 8, paddingBottom: 24 },
-  recommendationCard: { padding: 10, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, gap: 10 },
-  comparisonRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  arrow: { width: 20, textAlign: 'center' },
-  posterCard: { flex: 1, height: 174, borderRadius: 6, overflow: 'hidden' },
-  posterGradient: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 78 },
-  posterLabel: { position: 'absolute', top: 6, left: 6, maxWidth: '90%', paddingHorizontal: 5, paddingVertical: 3, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.64)' },
+  recommendationCard: {
+    padding: 10,
+    marginBottom: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 10,
+    gap: 10,
+  },
+  comparisonRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  arrow: { width: 20, textAlign: "center" },
+  posterCard: { flex: 1, height: 220, borderRadius: 6, overflow: "hidden" },
+  posterGradient: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 78,
+  },
+  posterLabel: {
+    position: "absolute",
+    top: 6,
+    left: 6,
+    maxWidth: "90%",
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    borderRadius: 4,
+    backgroundColor: "rgba(0,0,0,0.64)",
+  },
   posterTitle: {
-    position: 'absolute',
+    position: "absolute",
     left: 6,
     right: 6,
     bottom: 6,
-    textShadowColor: 'rgba(0,0,0,0.7)',
+    textShadowColor: "rgba(0,0,0,0.7)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },

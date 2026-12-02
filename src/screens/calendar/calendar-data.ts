@@ -38,7 +38,7 @@ export interface CalendarEntry extends LibraryItem {
   airDayTill: string;
   /** `AirDayBrush` — gray top-left text when there is no airing info. */
   dayGray: boolean;
-  /** `TimeTillNextAirCache` — "2d 4h 12m" / "Aired today!", "" when unknown. */
+  /** `TimeTillNextAirCache` — "2d 4h" / "4h" / "<1h" / "Aired today!". */
   timeTillAir: string;
 }
 
@@ -118,16 +118,14 @@ export function airDayTillText(diffMs: number): string {
   return `${Math.round(diffMs / MINUTE_MS)}m`;
 }
 
-/** `AnimeItemViewModel.GetTimeTillNextAir` — "2d 4h 12m" / "4h 12m" / "12m". */
+/** `AnimeItemViewModel.GetTimeTillNextAir` — compact days-and-hours countdown. */
 export function timeTillAirText(airTimestamp: number): string {
   const diffMs = airTimestamp - Date.now();
   if (diffMs < 0) return 'Aired today!';
+  if (diffMs < HOUR_MS) return '<1h';
   const days = Math.floor(diffMs / DAY_MS);
   const hours = Math.floor((diffMs % DAY_MS) / HOUR_MS);
-  const minutes = Math.floor((diffMs % HOUR_MS) / MINUTE_MS);
-  if (diffMs > DAY_MS) return `${days}d ${hours}h ${minutes}m`;
-  if (diffMs > HOUR_MS) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+  return days > 0 ? `${days}d ${hours}h` : `${hours}h`;
 }
 
 function toEntry(item: LibraryItem): CalendarEntry {

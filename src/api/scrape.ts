@@ -706,7 +706,7 @@ export async function fetchCommunityRecommendations(
 ): Promise<CommunityRecommendation[]> {
   return cachedQuery(
     'scrape',
-    `community_recommendations_${kind}`,
+    `community_recommendations_v2_${kind}`,
     async () => {
       const html = await getPage(`https://myanimelist.net/recommendations.php?s=recentrecs&t=${kind}`);
       const blocks = balancedBlocks(html, 'div', (open) =>
@@ -725,8 +725,8 @@ export async function fetchCommunityRecommendations(
         const descriptionBlock = balancedBlocks(block, 'div', (open) =>
           hasClass(open, 'recommendations-user-recs-text')
         )[0] ?? '';
-        const suggestedTitle = attrOf(links[1], 'title') || textOf(links[1]);
-        const sourceTitle = attrOf(links[0], 'title') || textOf(links[0]);
+        const suggestedTitle = textOf(links[1]) || attrOf(links[1], 'title') || '';
+        const sourceTitle = textOf(links[0]) || attrOf(links[0], 'title') || '';
         if (!suggestedTitle || !sourceTitle) continue;
         const targetId = Number(targetMatch[2]);
         const sourceId = Number(sourceMatch[2]);

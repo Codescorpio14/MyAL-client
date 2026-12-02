@@ -18,6 +18,15 @@ interface OtherRoute {
 
 const SECTIONS: { title: string; routes: OtherRoute[] }[] = [
   {
+    title: "Browse",
+    routes: [
+      { label: "Discover", icon: "search", href: "/discover" },
+      { label: "Seasonal Anime", icon: "seasonal", href: "/seasonal?category=SeasonalAnime" },
+      { label: "Top Anime", icon: "image_alt", href: "/seasonal?category=TopAnime" },
+      { label: "Top Manga", icon: "books", href: "/seasonal?category=TopManga" },
+    ],
+  },
+  {
     title: "Explore",
     routes: [
       { label: "Recommendations", icon: "recom", href: "/recommendations" },
@@ -31,8 +40,11 @@ const SECTIONS: { title: string; routes: OtherRoute[] }[] = [
       { label: "Forums", icon: "forum", href: "/forums" },
       { label: "History", icon: "clock", href: "/history" },
       { label: "Clubs", icon: "club", href: "/clubs" },
-      { label: "Settings & more", icon: "settings", href: "/settings" },
     ],
+  },
+  {
+    title: "Settings",
+    routes: [{ label: "Settings", icon: "settings", href: "/settings" }],
   },
 ];
 

@@ -67,15 +67,6 @@ export default function MainLayout() {
         }}
       />
       <Tabs.Screen
-        name="seasonal"
-        options={{
-          title: "Seasonal",
-          tabBarIcon: ({ color }) => (
-            <AppIcon name="seasonal" size={28} color={color.toString()} />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="(stack)"
         options={{
           title: "More",

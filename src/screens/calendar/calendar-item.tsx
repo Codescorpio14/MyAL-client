@@ -1,21 +1,21 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { statusToInt, statusToShortString } from '@/api/status';
 import { AppIcon } from '@/components/ui/app-icons';
 import { AppText } from '@/components/ui/app-text';
 import { RemoteImage } from '@/components/ui/remote-image';
 import { Ripple } from '@/components/ui/ripple';
-import { railsBoth } from '@/components/ui/shapes';
 import { CalendarEntry } from '@/screens/calendar/calendar-data';
 import { useTheme } from '@/theme/theme-context';
 
 /**
  * Port of `AnimeGridItem` (Resources/layout/AnimeGridItem.xml + .cs) as it is
  * rendered inside the calendar (`InjectAnimeListAdapter(..., displayGridTimeTillAir: true)`):
- * no swipe-to-inc/dec, but the extra "time till air" chip below the type chip.
+ * no swipe-to-inc/dec, with the time-to-air chip above the poster title.
  * Metrics follow `Settings.MakeGridItemsSmaller` (defaults to true): 174dp
- * artwork, 44dp title bar, 13/11sp captions.
+ * artwork with an overlaid title and compact broadcast chips.
  */
 
 /** `AnimeGridItem.cs` — `new Color(110, 110, 110)` for a not-yet-airing day. */
@@ -52,7 +52,7 @@ interface CalendarGridItemProps {
 export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
   const theme = useTheme();
 
-  const chipBackground = theme.semantic.opaqueTextView;
+  const chipBackground = 'rgba(0,0,0,0.62)';
   const white = theme.semantic.white;
   const inList = Boolean(entry.inList);
 
@@ -62,100 +62,100 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
     ? statusToShortString(statusToInt(entry.myStatus), 'anime', entry.isRewatching ?? false)
     : '';
   const episodes = inList ? `${entry.myProgress ?? 0}/${entry.episodes ?? '?'}` : '';
+  const episodeCount = entry.episodes ?? entry.availableCount;
+  const daySummary = [entry.dayShort, entry.airDayTill, episodeCount == null ? '' : `${episodeCount}EP`]
+    .filter(Boolean)
+    .join(' ');
   const showScore = inList || Boolean(entry.score);
   const type = typeLabel(entry.mediaType);
 
   return (
     <Ripple onPress={onPress} style={styles.root}>
-      <View style={[styles.card, { backgroundColor: theme.brush.deepBackground }]}>
-        {/* Upper section — artwork with the info overlays (174dp). */}
+      <View style={[styles.card, { backgroundColor: theme.brush.animeItemBackground }]}>
         <View style={[styles.upper, { backgroundColor: theme.brush.appBars }]}>
           <RemoteImage uri={entry.imageUrl} style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['transparent', 'rgba(0,0,0,0.9)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.titleGradient}
+          />
 
-          {/* Top left: broadcast day + time till next air (`AirDayTillBind`). */}
-          {entry.dayShort ? (
-            <View style={[styles.tlChip, { backgroundColor: chipBackground }]}>
-              <AppText size={theme.fontSize.semiNormal} color={entry.dayGray ? GRAY : white}>
-                {entry.dayShort}
-              </AppText>
-              {entry.airDayTill ? (
+          <View style={styles.topBar}>
+            {daySummary ? (
+              <View style={[styles.tlChip, { backgroundColor: chipBackground }]}>
                 <AppText
                   size={theme.fontSize.tiny}
-                  italic
-                  color={theme.brush.noSearchResults}
-                  style={styles.tlSub}>
-                  {entry.airDayTill}
-                </AppText>
-              ) : null}
-            </View>
-          ) : null}
-
-          {/* Top right: status letter, watched/total episodes, score. */}
-          {status || episodes || showScore ? (
-            <View style={[styles.trColumn, { backgroundColor: chipBackground }]}>
-              {status ? (
-                <AppText size={theme.fontSize.semiNormal} weight="medium" color={white}>
-                  {status}
-                </AppText>
-              ) : null}
-              {episodes ? (
-                <AppText
-                  size={theme.fontSize.semiNormal}
-                  color={white}
-                  style={[styles.underline, { borderBottomColor: theme.accentColor }]}>
-                  {episodes}
-                </AppText>
-              ) : null}
-              {showScore ? (
-                <AppText size={theme.fontSize.semiNormal} italic color={white} style={styles.score}>
-                  {scoreText(entry)}
-                </AppText>
-              ) : null}
-            </View>
-          ) : null}
-
-          {/* Bottom left: type chip + exact time till air (calendar only). */}
-          <View style={styles.blColumn}>
-            {type ? (
-              <View style={[styles.blChip, { backgroundColor: chipBackground }]}>
-                <AppText size={theme.fontSize.tiny} italic color={white}>
-                  {type}
+                  weight="medium"
+                  color={entry.dayGray ? GRAY : white}
+                  numberOfLines={1}>
+                  {daySummary}
                 </AppText>
               </View>
             ) : null}
-            {entry.timeTillAir ? (
-              <View style={[styles.blChip, { backgroundColor: chipBackground }]}>
-                <AppText size={theme.fontSize.normal} italic color={white}>
-                  {entry.timeTillAir}
-                </AppText>
+
+            {status || episodes || showScore ? (
+              <View style={[styles.trColumn, { backgroundColor: chipBackground }]}>
+                {status || episodes ? (
+                  <View style={styles.progressLine}>
+                    {status ? (
+                      <AppText size={theme.fontSize.tiny} weight="medium" color={white}>
+                        {status}
+                      </AppText>
+                    ) : null}
+                    {episodes ? (
+                      <AppText size={theme.fontSize.tiny} weight="medium" color={white}>
+                        {episodes}
+                      </AppText>
+                    ) : null}
+                  </View>
+                ) : null}
+                {showScore ? (
+                  <View style={styles.scoreLine}>
+                    <AppIcon name="favourite" size={10} color="#FFD54F" />
+                    <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
+                      {scoreText(entry)}
+                    </AppText>
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </View>
 
-          {/* Bottom right: tags button (`AnimeGridItemTagsButton`). */}
+          {type || entry.timeTillAir ? (
+            <View style={[styles.bottomMeta, { backgroundColor: chipBackground }]}>
+              {type ? (
+                <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
+                  {type}
+                </AppText>
+              ) : null}
+              {type && entry.timeTillAir ? (
+                <AppText size={theme.fontSize.tiny} color={white}>·</AppText>
+              ) : null}
+              {entry.timeTillAir ? (
+                <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
+                  {entry.timeTillAir}
+                </AppText>
+              ) : null}
+            </View>
+          ) : null}
+
           {entry.tags ? (
             <View style={[styles.tagButton, { backgroundColor: chipBackground }]}>
               <AppIcon name="tag" size={24} color={white} />
             </View>
           ) : null}
-        </View>
 
-        {/* 1dp accent divider (`<View android:background="?AccentColour" />`). */}
-        <View style={[styles.divider, { backgroundColor: theme.accentColor }]} />
-
-        {/* Lower section: 44dp title bar with accent side rails. */}
-        <View style={{ backgroundColor: theme.brush.animeItemBackground }}>
-          <View style={[styles.lower, railsBoth(theme.accentColor)]}>
-            <AppText
-              size={theme.fontSize.small}
-              color={theme.brush.text}
-              numberOfLines={2}
-              ellipsizeMode="tail"
-              style={styles.title}>
-              {entry.title}
-            </AppText>
-            <AppIcon name="more_vertical" size={24} color={theme.brush.text} />
-          </View>
+          <AppText
+            size={theme.fontSize.small}
+            weight="medium"
+            color="#fff"
+            numberOfLines={2}
+            ellipsizeMode="tail"
+            style={[styles.title, { right: entry.tags ? 34 : 6 }]}>
+            {entry.title}
+          </AppText>
         </View>
       </View>
     </Ripple>
@@ -164,45 +164,65 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
 
 const styles = StyleSheet.create({
   root: { alignSelf: 'stretch' },
-  card: { padding: 2, elevation: 2, borderRadius: 0 },
-  upper: { height: 174, overflow: 'hidden' },
-  tlChip: {
+  card: { padding: 2, elevation: 2, borderRadius: 6, overflow: 'hidden' },
+  upper: { height: 174, overflow: 'hidden', borderRadius: 4 },
+  titleGradient: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 88 },
+  topBar: {
     position: 'absolute',
-    left: 0,
-    top: 0,
+    top: 5,
+    left: 5,
+    right: 5,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  tlChip: {
+    maxWidth: '64%',
+    minHeight: 24,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  trColumn: {
+    maxWidth: '34%',
+    minHeight: 24,
+    alignItems: 'flex-start',
+    paddingHorizontal: 5,
+    paddingVertical: 4,
+    borderRadius: 9,
+    gap: 2,
+  },
+  progressLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  scoreLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  bottomMeta: {
+    position: 'absolute',
+    left: 6,
+    bottom: 40,
+    maxWidth: '85%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
-  tlSub: { marginLeft: 5 },
-  trColumn: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    alignItems: 'center',
-    paddingHorizontal: 5,
-    paddingVertical: 5,
-  },
-  underline: { borderBottomWidth: 1 },
-  score: { marginTop: 5 },
-  blColumn: { position: 'absolute', left: 0, bottom: 0, alignItems: 'flex-start' },
-  blChip: { paddingHorizontal: 5, paddingVertical: 2 },
   tagButton: {
     position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 30,
-    height: 30,
+    right: 5,
+    bottom: 5,
+    width: 26,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 13,
   },
-  divider: { height: 1 },
-  lower: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 2,
+  title: {
+    position: 'absolute',
+    left: 6,
+    bottom: 5,
+    textShadowColor: 'rgba(0,0,0,0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
-  title: { flex: 1, margin: 5 },
 });

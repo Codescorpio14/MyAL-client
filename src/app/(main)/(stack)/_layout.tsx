@@ -1,12 +1,14 @@
 import { Stack } from 'expo-router';
 import React from 'react';
 
-/** Detail and utility routes available from the Others tab. */
+/** Detail and utility routes available from the More tab. */
 export default function StackLayout() {
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="anime-list" />
+      <Stack.Screen name="seasonal" />
+      <Stack.Screen name="discover" />
       <Stack.Screen name="details" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="character-details" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="person-details" options={{ animation: 'slide_from_right' }} />

@@ -1,5 +1,5 @@
 import { encodeQuery, fetchJson, RequestGate, withRetries } from '@/api/http';
-import { TopAnimeType } from '@/api/types';
+import { MangaTopType, TopAnimeType } from '@/api/types';
 import { cachedQuery } from '@/api/cache';
 
 /**
@@ -49,8 +49,8 @@ export function searchManga(query: string, page = 1) {
   return get<unknown[]>('/manga', { q: query, sfw: 'true', page });
 }
 
-export function animeByGenre(genreId: number, page = 1) {
-  return get<unknown[]>('/anime', { genres: genreId, page, order_by: 'score', sort: 'desc' });
+export function animeByGenre(genreId: number, page = 1, orderBy: 'score' | 'members' = 'score') {
+  return get<unknown[]>('/anime', { genres: genreId, page, order_by: orderBy, sort: 'desc' });
 }
 
 export function animeByStudio(studioId: number, page = 1) {
@@ -69,6 +69,22 @@ const TOP_ANIME_FILTER: Partial<Record<TopAnimeType, string>> = {
 
 export function topAnime(type: TopAnimeType, page = 1) {
   return get<unknown[]>('/top/anime', { filter: TOP_ANIME_FILTER[type], page });
+}
+
+const TOP_MANGA_FILTER: Partial<Record<MangaTopType, string>> = {
+  Manga: 'manga',
+  Novels: 'novels',
+  LightNovels: 'lightnovels',
+  OneShots: 'oneshots',
+  Doujinshi: 'doujin',
+  Manhwa: 'manhwa',
+  Manhua: 'manhua',
+  Popular: 'bypopularity',
+  Favourited: 'favorite',
+};
+
+export function topManga(type: MangaTopType, page = 1) {
+  return get<unknown[]>('/top/manga', { filter: TOP_MANGA_FILTER[type], page });
 }
 
 /* ----------------------------- seasons ---------------------------- */
