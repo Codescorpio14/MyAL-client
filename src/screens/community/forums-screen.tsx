@@ -217,7 +217,6 @@ export function ForumsScreen() {
       <AppBar
         title={thread?.title ?? selectedBoard?.title ?? 'Forums'}
         onMenuPress={navigateBack}
-        onRefresh={refresh}
         search={{
           hint: 'Filter forum boards',
           value: searchText,

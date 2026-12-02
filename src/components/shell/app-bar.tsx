@@ -24,19 +24,16 @@ interface AppBarProps {
   onTitlePress?: () => void;
   /** Retained for callers; the former drawer button is no longer shown. */
   onMenuPress?: () => void;
-  /** Rendered only when provided (binds `RefreshButtonVisibility`). */
-  onRefresh?: () => void;
   search?: AppBarSearchProps;
-  /** Extra controls pushed to the right (before search/refresh). */
+  /** Extra controls pushed to the right (before search). */
   right?: React.ReactNode;
 }
 
-/** Compact title bar retained on secondary screens, with optional search and refresh actions. */
+/** Compact title bar retained on secondary screens, with optional search. */
 export function AppBar({
   title,
   subtitle,
   onTitlePress,
-  onRefresh,
   search,
   right,
 }: AppBarProps) {
@@ -107,11 +104,6 @@ export function AppBar({
           </Ripple>
         ) : null}
 
-        {onRefresh ? (
-          <Ripple borderless onPress={onRefresh} style={styles.refreshBtn}>
-            <AppIcon name="reload" size={20} color={glyphColor} />
-          </Ripple>
-        ) : null}
       </View>
     </View>
   );
@@ -132,13 +124,6 @@ const styles = StyleSheet.create({
   square50: {
     width: 50,
     height: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  refreshBtn: {
-    width: 40,
-    height: 40,
-    marginRight: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },

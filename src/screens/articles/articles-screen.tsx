@@ -62,7 +62,7 @@ export function ArticlesScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
-      <AppBar title={mode === 'articles' ? 'Articles' : 'News'} onMenuPress={openDrawer}       onRefresh={() => void refresh()} />
+      <AppBar title={mode === 'articles' ? 'Articles' : 'News'} onMenuPress={openDrawer} />
       <TabStrip tabs={tabs} activeKey={mode} onChange={(key) => setMode(key as ArticleMode)} height={theme.dimens.tabStripHeight} />
       {error && !loading ? <EmptyState icon="newspaper" title="Could not load content" message={error} style={styles.flex} /> : null}
       {!error && !loading && items.length === 0 ? <EmptyState icon="newspaper" title={`No ${mode} found`} style={styles.flex} /> : null}

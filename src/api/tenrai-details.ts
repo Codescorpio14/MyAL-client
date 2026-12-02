@@ -31,6 +31,7 @@ function tenraiFetch<T>(path: string): Promise<T> {
 interface RawCharacter {
   character?: { mal_id?: number; name?: string; images?: { jpg?: { image_url?: string } } };
   role?: string;
+  favorites?: number;
   voice_actors?: {
     person?: { mal_id?: number; name?: string; images?: { jpg?: { image_url?: string } } };
     language?: string;
@@ -80,11 +81,11 @@ export async function fetchCast(kind: 'anime' | 'manga', id: number): Promise<Ch
   const rows = Array.isArray(raw?.data) ? raw.data : [];
 
   const characters: CharacterActorPair[] = [];
-  let cap = 0;
+  const popularRows = [...rows]
+    .sort((left, right) => (right.favorites ?? 0) - (left.favorites ?? 0))
+    .slice(0, 30);
 
-  for (const row of rows) {
-    if (cap > 30) break;
-    cap += 1;
+  for (const row of popularRows) {
     const character = row.character;
     const characterName = character?.name ?? 'Unknown';
     const characterImage = character?.images?.jpg?.image_url;

@@ -62,10 +62,8 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
     ? statusToShortString(statusToInt(entry.myStatus), 'anime', entry.isRewatching ?? false)
     : '';
   const episodes = inList ? `${entry.myProgress ?? 0}/${entry.episodes ?? '?'}` : '';
-  const episodeCount = entry.episodes ?? entry.availableCount;
-  const daySummary = [entry.dayShort, entry.airDayTill, episodeCount == null ? '' : `${episodeCount}EP`]
-    .filter(Boolean)
-    .join(' ');
+  const progressLine = [status, episodes].filter(Boolean).join(' ');
+  const daySummary = [entry.dayShort, entry.airDayTill].filter(Boolean).join(' ');
   const showScore = inList || Boolean(entry.score);
   const type = typeLabel(entry.mediaType);
 
@@ -95,26 +93,17 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
               </View>
             ) : null}
 
-            {status || episodes || showScore ? (
+            {progressLine || showScore ? (
               <View style={[styles.trColumn, { backgroundColor: chipBackground }]}>
-                {status || episodes ? (
-                  <View style={styles.progressLine}>
-                    {status ? (
-                      <AppText size={theme.fontSize.tiny} weight="medium" color={white}>
-                        {status}
-                      </AppText>
-                    ) : null}
-                    {episodes ? (
-                      <AppText size={theme.fontSize.tiny} weight="medium" color={white}>
-                        {episodes}
-                      </AppText>
-                    ) : null}
-                  </View>
+                {progressLine ? (
+                  <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
+                    {progressLine}
+                  </AppText>
                 ) : null}
                 {showScore ? (
                   <View style={styles.scoreLine}>
                     <AppIcon name="favourite" size={10} color="#FFD54F" />
-                    <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
+                    <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1} style={styles.scoreText}>
                       {scoreText(entry)}
                     </AppText>
                   </View>
@@ -177,7 +166,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   tlChip: {
-    maxWidth: '64%',
+    maxWidth: '40%',
     minHeight: 24,
     justifyContent: 'center',
     paddingHorizontal: 4,
@@ -185,16 +174,17 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   trColumn: {
-    maxWidth: '34%',
+    width: '58%',
+    maxWidth: '60%',
     minHeight: 24,
-    alignItems: 'flex-start',
+    alignItems: 'stretch',
     paddingHorizontal: 5,
     paddingVertical: 4,
     borderRadius: 9,
     gap: 2,
   },
-  progressLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   scoreLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  scoreText: { flex: 1, flexShrink: 1 },
   bottomMeta: {
     position: 'absolute',
     left: 6,

@@ -117,6 +117,7 @@ export interface ProfileHistoryEntry {
   title: string;
   progress: number;
   date: string;
+  imageUrl?: string;
 }
 
 export interface ProfileHistoryGroup {
@@ -138,6 +139,224 @@ export interface ProfileOverview {
     progress?: string;
     date?: string;
   }[];
+}
+
+export interface ProfileFavorite {
+  id: number;
+  kind: 'anime' | 'manga' | 'character' | 'people';
+  name: string;
+  imageUrl?: string;
+}
+
+export interface ProfileFriend {
+  username: string;
+  imageUrl?: string;
+  lastOnline?: string;
+}
+
+export type ProfileRecentUpdate = ProfileOverview['updates'][number] & {
+  updatedAt: number;
+};
+
+function profileFavoriteEntries(html: string): ProfileFavorite[] {
+  const containers = balancedBlocks(html, 'div', (open) =>
+    hasClass(open, 'boxlist-container')
+  );
+  const favorites = containers.flatMap((container) =>
+    balancedBlocks(container, 'div', (open) => hasClass(open, 'boxlist')).flatMap((row) => {
+      const anchors = row.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? [];
+      const itemLink = anchors.find((item) =>
+        /\/(?:anime|manga|character|people|person|staff)\/\d+(?:\/|$|[?#])/i.test(
+          attrOf(item.slice(0, item.indexOf('>') + 1), 'href') ?? ''
+        )
+      );
+      const href = attrOf(itemLink?.slice(0, itemLink.indexOf('>') + 1), 'href') ?? '';
+      const pathMatch = /\/(anime|manga|character|people|person|staff)\/(\d+)/i.exec(href);
+      const id = Number(pathMatch?.[2]);
+      const pathKind = pathMatch?.[1].toLowerCase();
+      const kind: ProfileFavorite['kind'] | undefined = pathKind === 'anime' || pathKind === 'manga' || pathKind === 'character'
+        ? pathKind
+        : pathKind === 'people' || pathKind === 'person' || pathKind === 'staff'
+          ? 'people'
+          : undefined;
+      const titleBlock = balancedBlocks(row, 'div', (open) => hasClass(open, 'title'))[0];
+      const image = /<img\b[^>]*>/i.exec(row)?.[0];
+      const name = textOf(titleBlock ?? itemLink) || attrOf(image, 'alt') || '';
+      if (!kind || !Number.isSafeInteger(id) || id <= 0 || !name) return [];
+      return [{
+        id,
+        kind,
+        name,
+        imageUrl: cleanImageUrl(attrOf(image, 'data-src') ?? attrOf(image, 'src')),
+      }];
+    })
+  );
+  const existingPeople = new Set(
+    favorites.filter((favorite) => favorite.kind === 'people').map((favorite) => favorite.id)
+  );
+  const peopleFromLinks = (html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? []).flatMap((anchor): ProfileFavorite[] => {
+    const tag = anchor.slice(0, anchor.indexOf('>') + 1);
+    const href = attrOf(tag, 'href') ?? '';
+    const match = /\/(?:people|person|staff)\/(\d+)(?:\/|$|[?#])/i.exec(href);
+    const id = Number(match?.[1]);
+    if (!match || !Number.isSafeInteger(id) || id <= 0 || existingPeople.has(id)) return [];
+    const image = /<img\b[^>]*>/i.exec(anchor)?.[0];
+    const name = textOf(anchor) || attrOf(image, 'alt') || '';
+    if (!name) return [];
+    existingPeople.add(id);
+    return [{
+      id,
+      kind: 'people',
+      name,
+      imageUrl: cleanImageUrl(attrOf(image, 'data-src') ?? attrOf(image, 'src')),
+    }];
+  });
+  return [...favorites, ...peopleFromLinks];
+}
+
+/** Scrapes all public MAL profile favorites from the profile's favorites page. */
+export async function fetchProfileFavorites(username: string, force = false): Promise<ProfileFavorite[]> {
+  const source = username.trim();
+  if (!source) throw new Error('A MAL username is required to load favorites.');
+  return cachedQuery(
+    'scrape',
+    `profile_favorites_v2_${source.toLowerCase()}`,
+    async () => {
+      const ownProfile = getAuth().username.toLowerCase() === source.toLowerCase();
+      const html = await getPage(
+        `https://myanimelist.net/profile/${encodeURIComponent(source)}/favorites`,
+        ownProfile
+      );
+      if (
+        !balancedBlocks(html, 'div', (open) => hasClass(open, 'boxlist-container')).length &&
+        !/<title\b[^>]*>[^<]*profile[^<]*<\/title>/i.test(html)
+      ) {
+        throw new Error('MAL returned an unexpected favorites page.');
+      }
+      return profileFavoriteEntries(html);
+    },
+    { ttlDays: 0.25, force, staleWhenOffline: true }
+  );
+}
+
+export async function isProfileFavorite(
+  username: string,
+  kind: 'anime' | 'manga' | 'character',
+  id: number,
+  force = false,
+): Promise<boolean> {
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error('A valid MAL favorite ID is required.');
+  }
+  const favorites = await fetchProfileFavorites(username, force);
+  return favorites.some((favorite) => favorite.kind === kind && favorite.id === id);
+}
+
+/** Scrapes the complete public friends list shown on a MAL profile. */
+export async function fetchProfileFriends(username: string, force = false): Promise<ProfileFriend[]> {
+  const source = username.trim();
+  if (!source) throw new Error('A MAL username is required to load friends.');
+  return cachedQuery(
+    'scrape',
+    `profile_friends_${source.toLowerCase()}`,
+    async () => {
+      const ownProfile = getAuth().username.toLowerCase() === source.toLowerCase();
+      const html = await getPage(
+        `https://myanimelist.net/profile/${encodeURIComponent(source)}/friends`,
+        ownProfile
+      );
+      const containers = balancedBlocks(html, 'div', (open) =>
+        hasClass(open, 'boxlist-container') && hasClass(open, 'friend')
+      );
+      if (!containers.length) {
+        throw new Error('MAL returned an unexpected friends page.');
+      }
+      return containers.flatMap((container) =>
+        balancedBlocks(container, 'div', (open) => hasClass(open, 'boxlist')).flatMap((row) => {
+          const anchors = row.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? [];
+          const profileLink = anchors.find((item) =>
+            /\/profile\/[^/?#]+/i.test(attrOf(item.slice(0, item.indexOf('>') + 1), 'href') ?? '')
+          );
+          const href = attrOf(profileLink?.slice(0, profileLink.indexOf('>') + 1), 'href');
+          const usernameFromPath = href ? /\/profile\/([^/?#]+)/i.exec(href)?.[1] : undefined;
+          const image = /<img\b[^>]*>/i.exec(row)?.[0];
+          const username = textOf(profileLink) || (usernameFromPath ? decodeURIComponent(usernameFromPath) : '');
+          if (!username) return [];
+          const lastOnlineBlock = balancedBlocks(row, 'div', (open) => hasClass(open, 'fn-grey2'))[0];
+          return [{
+            username,
+            imageUrl: cleanImageUrl(attrOf(image, 'data-src') ?? attrOf(image, 'src')),
+            lastOnline: textOf(lastOnlineBlock) || undefined,
+          }];
+        })
+      );
+    },
+    { ttlDays: 0.25, force, staleWhenOffline: true }
+  );
+}
+
+/** Fetches MAL's recent anime and manga updates, limited to the last 21 days. */
+export async function fetchProfileRecentUpdates(
+  username: string,
+  force = false
+): Promise<ProfileRecentUpdate[]> {
+  const source = username.trim();
+  if (!source) throw new Error('A MAL username is required to load recent updates.');
+  const entries = await cachedQuery(
+    'scrape',
+    `profile_recent_updates_${source.toLowerCase()}`,
+    async () => {
+      const ownProfile = getAuth().username.toLowerCase() === source.toLowerCase();
+      const feeds = await Promise.all(
+        ([
+          { kind: 'anime', type: 'rw' },
+          { kind: 'manga', type: 'rm' },
+        ] as const).map(async ({ kind, type }) => {
+          const xml = await getPage(
+            `https://myanimelist.net/rss.php?type=${type}&u=${encodeURIComponent(source)}`,
+            ownProfile
+          );
+          if (!/<rss\b/i.test(xml) || !/<channel\b/i.test(xml)) {
+            throw new Error(`MAL returned an invalid ${kind} updates feed.`);
+          }
+          return balancedBlocks(xml, 'item').flatMap((item): ProfileRecentUpdate[] => {
+            const title = group1(item, /<title\b[^>]*>([\s\S]*?)<\/title>/i) ?? '';
+            const href = decodeEntities(
+              group1(item, /<link\b[^>]*>([\s\S]*?)<\/link>/i)?.trim() ?? ''
+            );
+            const pubDate = group1(item, /<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i) ?? '';
+            const updatedAt = Date.parse(pubDate);
+            const id = idFromHref(href, kind);
+            if (!id || !title || !Number.isFinite(updatedAt)) {
+              return [];
+            }
+            const description =
+              /<description\b[^>]*>([\s\S]*?)<\/description>/i.exec(item)?.[1] ?? '';
+            const progress = textOf(description.replace(/^<!\[CDATA\[|\]\]>$/g, ''));
+            const cleanedTitle = title.replace(
+              /\s+-\s+(?:tv|movie|ova|ona|special|music|manga|one-shot|novel)$/i,
+              ''
+            ).trim();
+            return [{
+              id,
+              kind,
+              title: cleanedTitle || title,
+              progress: progress || undefined,
+              date: new Date(updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+              updatedAt,
+            }];
+          });
+        })
+      );
+      return feeds.flat();
+    },
+    { ttlDays: 0.125, force, staleWhenOffline: true }
+  );
+  const now = Date.now();
+  const cutoff = now - 21 * 24 * 60 * 60 * 1000;
+  return entries
+    .filter((entry) => entry.updatedAt >= cutoff && entry.updatedAt <= now)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 function readProfileStats(profileHtml: string, kind: 'anime' | 'manga'): ProfileOverview['animeStats'] {
@@ -174,7 +393,7 @@ export async function fetchProfileOverview(username: string, force = false): Pro
   if (!source) throw new Error('A MAL username is required to load a profile.');
   return cachedQuery(
     'scrape',
-    `profile_overview_${source.toLowerCase()}`,
+    `profile_overview_v2_${source.toLowerCase()}`,
     async () => {
       const ownProfile = getAuth().username.toLowerCase() === source.toLowerCase();
       const html = await getPage(`https://myanimelist.net/profile/${encodeURIComponent(source)}`, ownProfile);
@@ -195,16 +414,18 @@ export async function fetchProfileOverview(username: string, force = false): Pro
       )[0] ?? '';
       const updates = balancedBlocks(html, 'div', (open) =>
         hasClass(open, 'statistics-updates') && hasClass(open, 'di-b')
-      ).flatMap((block, index): ProfileOverview['updates'] => {
-        const anchor = (block.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? []).find((item) =>
-          /\/(?:anime|manga)\/\d+/i.test(attrOf(item.slice(0, item.indexOf('>') + 1), 'href') ?? '')
+      ).flatMap((block): ProfileOverview['updates'] => {
+        const itemAnchors = (block.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? []).filter((item) =>
+          /\/(?:anime|manga)\/\d+/i.test(attrOf(item.slice(0, item.indexOf('>') + 1), 'href') ?? '') &&
+          Boolean(attrOf(item.slice(0, item.indexOf('>') + 1), 'href'))
         );
+        const anchor = itemAnchors.find((item) => Boolean(textOf(item))) ?? itemAnchors[0];
         const href = attrOf(anchor?.slice(0, anchor.indexOf('>') + 1), 'href');
         const kind = /\/manga\/\d+/i.test(href ?? '') ? 'manga' : 'anime';
         const id = idFromHref(href, kind);
-        const title = textOf(anchor);
+        const image = /<img\b[^>]*>/i.exec(block)?.[0];
+        const title = textOf(anchor) || attrOf(image, 'alt') || '';
         if (!id || !title) return [];
-        const image = /<img\b[^>]*>/i.exec(anchor ?? '')?.[0];
         const graph = balancedBlocks(block, 'div', (open) => hasClass(open, 'graph-content'))[0] ?? '';
         const date = balancedBlocks(graph, 'span', (open) => hasClass(open, 'fn-grey2'))[0];
         const progress = textOf(graph.replace(date ?? '', ''));
@@ -306,7 +527,7 @@ export async function fetchProfileHistory(username: string, force = false): Prom
   if (!source) throw new Error('A MAL username is required to load history.');
   return cachedQuery(
     'scrape',
-    `profile_history_${source.toLowerCase()}`,
+    `profile_history_v2_${source.toLowerCase()}`,
     async () => {
       const isOwnProfile = getAuth().username.toLowerCase() === source.toLowerCase();
       const html = await getPage(`https://myanimelist.net/history/${encodeURIComponent(source)}`, isOwnProfile);
@@ -330,13 +551,21 @@ export async function fetchProfileHistory(username: string, force = false): Prom
         const cells = balancedBlocks(row, 'td');
         const date = cells.length ? textOf(cells[cells.length - 1]).replace(/\bEdit\b/g, '').trim() : '';
         const title = textOf(link) || `${kind === 'anime' ? 'Anime' : 'Manga'} #${idMatch[1]}`;
+        const image = /<img\b[^>]*>/i.exec(row)?.[0];
         if (!Number.isFinite(progress)) continue;
         if (!groups.length) groups.push({ date: date || 'History', entries: [] });
-        groups[groups.length - 1].entries.push({ id: Number(idMatch[1]), kind, title, progress, date });
+        groups[groups.length - 1].entries.push({
+          id: Number(idMatch[1]),
+          kind,
+          title,
+          progress,
+          date,
+          imageUrl: cleanImageUrl(attrOf(image, 'data-src') ?? attrOf(image, 'src')),
+        });
       }
       return groups.filter((group) => group.entries.length > 0);
     },
-    { ttlDays: 1, force, staleWhenOffline: true }
+    { ttlDays: 0.02, force, staleWhenOffline: true }
   );
 }
 
@@ -706,7 +935,7 @@ export async function fetchCommunityRecommendations(
 ): Promise<CommunityRecommendation[]> {
   return cachedQuery(
     'scrape',
-    `community_recommendations_v2_${kind}`,
+    `community_recommendations_v3_${kind}`,
     async () => {
       const html = await getPage(`https://myanimelist.net/recommendations.php?s=recentrecs&t=${kind}`);
       const blocks = balancedBlocks(html, 'div', (open) =>
@@ -742,7 +971,9 @@ export async function fetchCommunityRecommendations(
             .at(-1)
             ?.trim()
             .split(/\s+/)[0];
-          const imageUrl = cleanImageUrl(srcsetImage ?? attrOf(image, 'data-src') ?? attrOf(image, 'src'));
+          const imageUrl = cleanImageUrl(srcsetImage ?? attrOf(image, 'data-src') ?? attrOf(image, 'src'))
+            ?.replace(/\/r\/\d+x\d+(?=\/)/, '')
+            .replace(/(\/\d+)t(\.(?:jpe?g|png|webp))(?:$|(?=\?))/, '$1$2');
           return imageUrl?.startsWith('//') ? `https:${imageUrl}` : imageUrl;
         };
         output.push({

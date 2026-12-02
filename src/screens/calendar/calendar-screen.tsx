@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import type { JSX } from 'react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { AppBar } from '@/components/shell/app-bar';
 import { useOpenDrawer } from '@/components/shell/use-open-drawer';
@@ -21,8 +21,7 @@ import { useTheme } from '@/theme/theme-context';
 /**
  * Calendar page — port of `CalendarPageFragment` / `CalendarPageViewModel`:
  *
- *  - app bar: status "Calendar", hamburger, refresh (`RefreshButtonVisibility`
- *    is set for `PageIndex.PageCalendar`, refresh → `Init(true)`);
+ *  - calendar data can be refreshed by pulling down on the page;
  *  - `PagerSlidingTabStrip` at 55dp (`CalendarPageTabStrip`) with 7 day tabs
  *    ("Sun"…`CalendarPivotPage.Sub` = count or "-") + the "Summary" tab;
  *  - tab content is `CalenarPageTabContent.xml` — a 2/3 column grid of
@@ -41,6 +40,7 @@ export function CalendarScreen(): JSX.Element {
 
   const [model, setModel] = useState<CalendarModel | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
   /** `Settings.CalendarStartOnToday` → today's tab. */
   const preferences = useMemo(() => ({
@@ -55,7 +55,8 @@ export function CalendarScreen(): JSX.Element {
   const [activeKey, setActiveKey] = useState<string | null>(null);
 
   const load = useCallback(async (force: boolean) => {
-    setLoading(true);
+    if (force) setRefreshing(true);
+    else setLoading(true);
     try {
       const built = await buildCalendar(force, preferences);
       setModel(built);
@@ -65,6 +66,7 @@ export function CalendarScreen(): JSX.Element {
       setFailed(true);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [preferences]);
 
@@ -134,7 +136,6 @@ export function CalendarScreen(): JSX.Element {
       <AppBar
         title="Calendar"
         onMenuPress={openDrawer}
-        onRefresh={() => void load(true)}
       />
 
       {model ? (
@@ -147,9 +148,17 @@ export function CalendarScreen(): JSX.Element {
       ) : null}
 
       <View style={styles.content}>
-        {activeSummary && activeSummary.length > 0 ? (
-          <ScrollView contentContainerStyle={styles.scrollContent}>
-            {activeSummary.map((group) => (
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, styles.scrollFill]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void load(true)}
+              colors={[theme.accentColor]}
+              tintColor={theme.accentColor}
+            />
+          }>
+          {activeSummary?.map((group) => (
               <View key={group.full}>
                 <AppText
                   size={theme.fontSize.big}
@@ -159,21 +168,16 @@ export function CalendarScreen(): JSX.Element {
                 </AppText>
                 {renderGrid(group.items)}
               </View>
-            ))}
-          </ScrollView>
-        ) : null}
+          ))}
 
-        {activeDay && activeDay.items.length > 0 ? (
-          <ScrollView contentContainerStyle={styles.scrollContent}>
-            {renderGrid(activeDay.items)}
-          </ScrollView>
-        ) : null}
+          {activeDay?.items.length ? renderGrid(activeDay.items) : null}
 
-        {/* Empty day/summary tab, or a failed refresh — the original leaves
-            these blank; the app's standard empty notice reads better. */}
-        {!loading && (failed || (model !== null && visibleCount === 0)) ? (
-          <EmptyState icon="list" title="We have come up empty..." style={styles.flex} />
-        ) : null}
+          {/* Empty day/summary tab, or a failed refresh — the original leaves
+              these blank; the app's standard empty notice reads better. */}
+          {!loading && (failed || (model !== null && visibleCount === 0)) ? (
+            <EmptyState icon="list" title="We have come up empty..." style={styles.flex} />
+          ) : null}
+        </ScrollView>
 
         {/* `CalendarPageProgressBarGrid` — "Building calendar, please wait..." */}
         <LoadingOverlay visible={loading} label="Building calendar, please wait..." />
@@ -187,6 +191,7 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { paddingBottom: 16 },
+  scrollFill: { flexGrow: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { paddingHorizontal: 3, paddingBottom: 5 },
   summaryHeader: {

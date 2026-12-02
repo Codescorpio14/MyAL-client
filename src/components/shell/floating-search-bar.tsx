@@ -77,7 +77,10 @@ export function FloatingSearchBar({
             accessibilityRole="button"
             accessibilityLabel={leadingAction.label}
             onPress={leadingAction.onPress}
-            style={styles.leadingAction}
+            style={[
+              styles.leadingAction,
+              { backgroundColor: theme.brush.hamburgerInnerBackground },
+            ]}
           >
             <AppText
               size={theme.fontSize.small}
@@ -183,12 +186,13 @@ const styles = StyleSheet.create({
   leadingAction: {
     minWidth: 76,
     maxWidth: 108,
-    height: 52,
+    height: 36,
     paddingHorizontal: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
+    borderRadius: 10,
   },
   leadingChevron: {
     width: 7,

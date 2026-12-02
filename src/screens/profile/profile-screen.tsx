@@ -1,148 +1,223 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { router, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FlatList, RefreshControl, Share, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Circle, Path } from "react-native-svg";
 
-import { useAuth } from '@/api/auth';
-import { fetchProfileOverview, ProfileOverview } from '@/api/scrape';
-import { TenraiResponse, userFavorites, userFriends } from '@/api/tenrai';
-import { AppBar } from '@/components/shell/app-bar';
-import { useOpenDrawer } from '@/components/shell/use-open-drawer';
-import { AppText } from '@/components/ui/app-text';
-import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
-import { RemoteImage } from '@/components/ui/remote-image';
-import { Ripple } from '@/components/ui/ripple';
-import { TabDef, TabStrip } from '@/components/ui/tab-strip';
-import { useTheme } from '@/theme/theme-context';
+import { useAuth } from "@/api/auth";
+import {
+  fetchProfileFavorites,
+  fetchProfileFriends,
+  fetchProfileOverview,
+  fetchProfileRecentUpdates,
+  ProfileFavorite,
+  ProfileFriend,
+  ProfileOverview,
+  ProfileRecentUpdate,
+} from "@/api/scrape";
+import { AppIcon } from "@/components/ui/app-icons";
+import { AppText } from "@/components/ui/app-text";
+import { EmptyState, LoadingOverlay } from "@/components/ui/overlays";
+import { RemoteImage } from "@/components/ui/remote-image";
+import { Ripple } from "@/components/ui/ripple";
+import { useTheme } from "@/theme/theme-context";
 
-type ProfileTab = 'general' | 'favorites' | 'updates' | 'stats';
-type FavoriteKind = 'anime' | 'manga' | 'character' | 'people';
-
-interface ProfileEntry {
-  id: number;
-  name: string;
-  image?: string;
-  kind: FavoriteKind;
-  username?: string;
-}
-
-interface FriendEntry {
-  username: string;
-  image?: string;
-  lastOnline?: string;
-}
+type ProfileTab = "stats" | "favorites" | "friends" | "updates";
+type FavoriteKind = "anime" | "manga" | "character" | "people";
 
 const FAVORITE_KINDS: { key: FavoriteKind; label: string }[] = [
-  { key: 'anime', label: 'Anime' },
-  { key: 'manga', label: 'Manga' },
-  { key: 'character', label: 'Characters' },
-  { key: 'people', label: 'People' },
+  { key: "anime", label: "Anime" },
+  { key: "manga", label: "Manga" },
+  { key: "character", label: "Characters" },
+  { key: "people", label: "People" },
 ];
 
 const PROFILE_TABS: { key: ProfileTab; label: string }[] = [
-  { key: 'general', label: 'General' },
-  { key: 'favorites', label: 'Favorites' },
-  { key: 'updates', label: 'Recent updates' },
-  { key: 'stats', label: 'Stats' },
+  { key: "stats", label: "Stats" },
+  { key: "favorites", label: "Favorites" },
+  { key: "friends", label: "Friends" },
+  { key: "updates", label: "Updates" },
 ];
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
-}
-
-function imageOf(entry: Record<string, unknown>): string | undefined {
-  const images = asRecord(entry.images);
-  const jpg = asRecord(images?.jpg);
-  const value = jpg?.image_url ?? entry.image_url ?? entry.picture;
-  return typeof value === 'string' ? value : undefined;
-}
-
-function parseFavorites(response: TenraiResponse<Record<string, unknown>>): ProfileEntry[] {
-  const output: ProfileEntry[] = [];
-  const apiKey: Record<FavoriteKind, string> = {
-    anime: 'anime',
-    manga: 'manga',
-    character: 'characters',
-    people: 'people',
-  };
-  for (const { key } of FAVORITE_KINDS) {
-    const rows = response.data[apiKey[key]];
-    if (!Array.isArray(rows)) continue;
-    for (const row of rows) {
-      const entry = asRecord(row);
-      if (!entry) continue;
-      const idRaw = entry.mal_id ?? entry.id;
-      const id = typeof idRaw === 'number' ? idRaw : Number(idRaw);
-      const nameRaw = entry.name ?? entry.title;
-      if (!Number.isSafeInteger(id) || id <= 0 || typeof nameRaw !== 'string' || !nameRaw.trim()) continue;
-      output.push({ id, name: nameRaw.trim(), image: imageOf(entry), kind: key });
-    }
-  }
-  return output;
-}
-
-function parseFriends(response: TenraiResponse<Record<string, unknown>[]>): FriendEntry[] {
-  if (!Array.isArray(response.data)) return [];
-  return response.data.flatMap((raw) => {
-    const outer = asRecord(raw);
-    const user = asRecord(outer?.user) ?? outer;
-    if (!user) return [];
-    const username = user?.username ?? user?.name;
-    if (typeof username !== 'string' || !username.trim()) return [];
-    const lastOnline = outer?.last_online;
-    return [{
-      username: username.trim(),
-      image: imageOf(user),
-      lastOnline: typeof lastOnline === 'string' ? lastOnline : undefined,
-    }];
-  });
-}
-
-function ProfileStats({ title, values }: { title: string; values: ProfileOverview['animeStats'] }) {
+function ProfileStats({
+  title,
+  kind,
+  values,
+}: {
+  title: string;
+  kind: "anime" | "manga";
+  values: ProfileOverview["animeStats"];
+}) {
   const theme = useTheme();
-  const statusNames = /^(watching|completed|on hold|dropped|plan to watch|reading|plan to read)$/i;
-  const statuses = values.filter((item) => statusNames.test(item.label));
-  const statistics = values.filter((item) => !statusNames.test(item.label));
-  const total = statuses.reduce((sum, item) => sum + (Number(item.value.replace(/,/g, '')) || 0), 0);
+  const statusNames = new Set([
+    "watching",
+    "reading",
+    "completed",
+    "on hold",
+    "dropped",
+    "plan to watch",
+    "plan to read",
+  ]);
+  const normalizedLabel = (label: string) =>
+    label.toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  const statuses = values.filter(
+    (item) =>
+      statusNames.has(normalizedLabel(item.label)) &&
+      Number(item.value.replace(/,/g, "")) > 0,
+  );
+  const detailsOrder =
+    kind === "anime"
+      ? [
+          ["on hold", "On Hold"],
+          ["rewatched", "Rewatched"],
+          ["total entries", "Total Entries"],
+          ["episodes", "Episodes"],
+          ["days watched", "Days Watched"],
+          ["mean score", "Mean Score"],
+        ]
+      : [
+          ["on hold", "On Hold"],
+          ["reread", "Reread"],
+          ["total entries", "Total Entries"],
+          ["chapters", "Chapters Read"],
+          ["days read", "Days Read"],
+          ["mean score", "Mean Score"],
+        ];
+  const details = detailsOrder.flatMap(([label, displayLabel]) => {
+    const item = values.find(
+      (value) => normalizedLabel(value.label) === label,
+    );
+    return item ? [{ ...item, label: displayLabel }] : [];
+  });
+  const total = statuses.reduce(
+    (sum, item) => sum + (Number(item.value.replace(/,/g, "")) || 0),
+    0,
+  );
   const colorFor = (label: string) => {
-    const value = label.toLowerCase();
-    if (value === 'watching' || value === 'reading') return theme.semantic.watching;
-    if (value === 'completed') return theme.semantic.completed;
-    if (value === 'dropped') return theme.semantic.dropped;
-    if (value === 'on hold') return theme.semantic.onHold;
+    const value = normalizedLabel(label);
+    if (value === "watching" || value === "reading")
+      return theme.semantic.watching;
+    if (value === "completed") return theme.semantic.completed;
+    if (value === "dropped") return theme.semantic.dropped;
+    if (value === "on hold") return theme.semantic.onHold;
     return theme.semantic.planned;
   };
+  const segments = statuses.reduce<
+    { item: (typeof statuses)[number]; startAngle: number; endAngle: number }[]
+  >((all, item) => {
+    const startAngle = all[all.length - 1]?.endAngle ?? -90;
+    const count = Number(item.value.replace(/,/g, "")) || 0;
+    const endAngle = startAngle + (count / total) * 360;
+    return [...all, { item, startAngle, endAngle }];
+  }, []);
+  const sectorPath = (from: number, to: number) => {
+    const radius = 56;
+    const center = 60;
+    const start = (from * Math.PI) / 180;
+    const end = (to * Math.PI) / 180;
+    const x1 = center + radius * Math.cos(start);
+    const y1 = center + radius * Math.sin(start);
+    const x2 = center + radius * Math.cos(end);
+    const y2 = center + radius * Math.sin(end);
+    const largeArc = to - from > 180 ? 1 : 0;
+    return `M ${center} ${center} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+  };
   return (
-    <View style={[styles.profilePanel, { backgroundColor: theme.brush.animeItemBackground }]}>
-      <AppText size={theme.fontSize.medium} color={theme.accentColor} style={[styles.panelTitle, styles.centeredTitle]}>{title}</AppText>
+    <View
+      style={[
+        styles.profilePanel,
+        { backgroundColor: theme.brush.animeItemBackground },
+      ]}
+    >
+      <AppText
+        size={theme.fontSize.medium}
+        color={theme.accentColor}
+        style={[styles.panelTitle, styles.centeredTitle]}
+      >
+        {title}
+      </AppText>
       {statuses.length && total > 0 ? (
-        <>
-          <View style={styles.statusBar}>
-            {statuses.map((item) => (
-              <View key={item.label} style={{ flex: Number(item.value.replace(/,/g, '')) || 0, backgroundColor: colorFor(item.label) }} />
-            ))}
-          </View>
+        <View style={styles.statusOverview}>
+          <Svg width={120} height={120} viewBox="0 0 120 120">
+            {segments.length === 1 ? (
+              <Circle
+                cx={60}
+                cy={60}
+                r={56}
+                fill={colorFor(segments[0].item.label)}
+              />
+            ) : (
+              segments.map(({ item, startAngle: from, endAngle: to }) => (
+                <Path
+                  key={item.label}
+                  d={sectorPath(from, to)}
+                  fill={colorFor(item.label)}
+                />
+              ))
+            )}
+          </Svg>
           <View style={styles.statusLegend}>
             {statuses.map((item) => (
               <View key={item.label} style={styles.statusRow}>
-                <View style={[styles.statusDot, { backgroundColor: colorFor(item.label) }]} />
-                <AppText size={theme.fontSize.small} color={theme.brush.text} style={styles.statusLabel}>{item.label}</AppText>
-                <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>{item.value}</AppText>
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: colorFor(item.label) },
+                  ]}
+                />
+                <AppText
+                  size={theme.fontSize.small}
+                  color={theme.brush.text}
+                  style={styles.statusLabel}
+                  numberOfLines={1}
+                >
+                  {item.label.replace(/-/g, " ")}
+                </AppText>
+                <AppText
+                  size={theme.fontSize.small}
+                  color={theme.brush.settingsSubtitle}
+                >
+                  {item.value}
+                </AppText>
               </View>
             ))}
           </View>
-        </>
+        </View>
       ) : null}
-      {statistics.length ? (
+      {details.length ? (
         <View style={styles.statistics}>
-          {statistics.map((item) => (
-            <View key={item.label} style={[styles.statLine, { borderBottomColor: theme.brush.deepBackground }]}>
-              <AppText size={theme.fontSize.normal} color={theme.brush.text}>{item.label}</AppText>
-              <AppText size={theme.fontSize.normal} color={theme.brush.text} weight="medium">{item.value}</AppText>
+          {details.map((item) => (
+            <View
+              key={item.label}
+              style={[
+                styles.statLine,
+                { backgroundColor: theme.brush.deepBackground },
+              ]}
+            >
+              <AppText
+                size={theme.fontSize.small}
+                color={theme.brush.settingsSubtitle}
+                numberOfLines={1}
+              >
+                {item.label}
+              </AppText>
+              <AppText
+                size={theme.fontSize.small}
+                color={theme.brush.text}
+                weight="medium"
+              >
+                {item.value}
+              </AppText>
             </View>
           ))}
         </View>
       ) : !statuses.length ? (
-        <AppText size={theme.fontSize.normal} color={theme.brush.settingsSubtitle}>No statistics available.</AppText>
+        <AppText
+          size={theme.fontSize.normal}
+          color={theme.brush.settingsSubtitle}
+        >
+          No statistics available.
+        </AppText>
       ) : null}
     </View>
   );
@@ -150,48 +225,79 @@ function ProfileStats({ title, values }: { title: string; values: ProfileOvervie
 
 export function ProfileScreen() {
   const theme = useTheme();
-  const openDrawer = useOpenDrawer();
+  const insets = useSafeAreaInsets();
   const auth = useAuth();
   const params = useLocalSearchParams<{ username?: string }>();
-  const username = (typeof params.username === 'string' ? params.username : auth.username).trim();
-  const [tab, setTab] = useState<ProfileTab>('general');
-  const [favoriteKind, setFavoriteKind] = useState<FavoriteKind>('anime');
-  const [favorites, setFavorites] = useState<ProfileEntry[]>([]);
-  const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const username = (
+    typeof params.username === "string" ? params.username : auth.username
+  ).trim();
+  const [tab, setTab] = useState<ProfileTab>("stats");
+  const [favoriteKind, setFavoriteKind] = useState<FavoriteKind>("anime");
+  const [favorites, setFavorites] = useState<ProfileFavorite[]>([]);
+  const [friends, setFriends] = useState<ProfileFriend[]>([]);
+  const [recentUpdates, setRecentUpdates] = useState<ProfileRecentUpdate[]>([]);
   const [profile, setProfile] = useState<ProfileOverview | null>(null);
-  const [loadErrors, setLoadErrors] = useState<Partial<Record<'profile' | 'favorites' | 'friends' | 'updates', string>>>({});
+  const [loadErrors, setLoadErrors] = useState<
+    Partial<Record<"profile" | "favorites" | "friends" | "updates", string>>
+  >({});
   const [loading, setLoading] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshProfile = useCallback(() => {
+    setRefreshing(true);
+    setReloadToken((token) => token + 1);
+  }, []);
 
   useEffect(() => {
     if (!username) return;
     let active = true;
     void (async () => {
-      setLoading(true);
+      const force = reloadToken > 0;
+      if (!force) {
+        setLoading(true);
+        setProfile(null);
+        setFavorites([]);
+        setFriends([]);
+        setRecentUpdates([]);
+      }
       setLoadErrors({});
       const results = await Promise.allSettled([
-        fetchProfileOverview(username),
-        userFavorites(username),
-        userFriends(username, 1),
+        fetchProfileOverview(username, force),
+        fetchProfileFavorites(username, force),
+        fetchProfileFriends(username, force),
+        fetchProfileRecentUpdates(username, force),
       ]);
       if (!active) return;
       const errors: typeof loadErrors = {};
-      const recordError = (key: keyof typeof errors, result: PromiseSettledResult<unknown>) => {
-        if (result.status === 'rejected') {
-          errors[key] = result.reason instanceof Error ? result.reason.message : 'Could not load this section.';
+      const recordError = (
+        key: keyof typeof errors,
+        result: PromiseSettledResult<unknown>,
+      ) => {
+        if (result.status === "rejected") {
+          errors[key] =
+            result.reason instanceof Error
+              ? result.reason.message
+              : "Could not load this section.";
         }
       };
-      if (results[0].status === 'fulfilled') setProfile(results[0].value);
+      if (results[0].status === "fulfilled") setProfile(results[0].value);
       else {
-        recordError('profile', results[0]);
-        recordError('updates', results[0]);
+        recordError("profile", results[0]);
+        recordError("updates", results[0]);
       }
-      if (results[1].status === 'fulfilled') setFavorites(parseFavorites(results[1].value));
-      else recordError('favorites', results[1]);
-      if (results[2].status === 'fulfilled') setFriends(parseFriends(results[2].value));
-      else recordError('friends', results[2]);
+      if (results[1].status === "fulfilled")
+        setFavorites(results[1].value);
+      else recordError("favorites", results[1]);
+      if (results[2].status === "fulfilled")
+        setFriends(results[2].value);
+      else recordError("friends", results[2]);
+      if (results[3].status === "fulfilled")
+        setRecentUpdates(results[3].value);
+      else recordError("updates", results[3]);
       setLoadErrors(errors);
       setLoading(false);
+      setRefreshing(false);
     })();
     return () => {
       active = false;
@@ -200,157 +306,437 @@ export function ProfileScreen() {
 
   const visibleFavorites = useMemo(
     () => favorites.filter((entry) => entry.kind === favoriteKind),
-    [favorites, favoriteKind]
+    [favorites, favoriteKind],
   );
 
-  const tabs: TabDef[] = PROFILE_TABS;
+  const visibleUpdates = useMemo(() => {
+    return recentUpdates
+      .map((entry) => ({
+        ...entry,
+        imageUrl:
+          entry.imageUrl ??
+          profile?.updates.find(
+            (profileUpdate) =>
+              profileUpdate.kind === entry.kind &&
+              profileUpdate.id === entry.id,
+          )?.imageUrl,
+      }));
+  }, [profile, recentUpdates]);
 
-  const openFavorite = useCallback((entry: ProfileEntry) => {
-    if (entry.kind === 'anime' || entry.kind === 'manga') {
-      router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.name)}`);
-    } else if (entry.kind === 'character') {
-      router.push(`/character-details?id=${entry.id}&title=${encodeURIComponent(entry.name)}`);
+  const openFavorite = useCallback((entry: ProfileFavorite) => {
+    if (entry.kind === "anime" || entry.kind === "manga") {
+      router.push(
+        `/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.name)}`,
+      );
+    } else if (entry.kind === "character") {
+      router.push(
+        `/character-details?id=${entry.id}&title=${encodeURIComponent(entry.name)}`,
+      );
     } else {
-      router.push(`/person-details?id=${entry.id}&title=${encodeURIComponent(entry.name)}`);
+      router.push(
+        `/person-details?id=${entry.id}&title=${encodeURIComponent(entry.name)}`,
+      );
     }
   }, []);
 
+  const profilePicture =
+    profile?.imageUrl ??
+    (auth.username.toLowerCase() === username.toLowerCase()
+      ? auth.picture
+      : undefined);
+  const profileHeader = (
+    <View style={styles.profileHeader}>
+      {loadErrors.profile ? (
+        <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+          Profile information unavailable: {loadErrors.profile}
+        </AppText>
+      ) : null}
+      <View
+        style={[
+          styles.profileSummary,
+          { backgroundColor: theme.brush.animeItemBackground },
+        ]}
+      >
+        {profilePicture ? (
+          <RemoteImage
+            uri={profilePicture}
+            style={styles.avatar}
+            radius={14}
+          />
+        ) : (
+          <View
+            style={[
+              styles.avatar,
+              styles.avatarFallback,
+              { backgroundColor: theme.accentDark },
+            ]}
+          >
+            <AppText size={theme.fontSize.big} color="#fff">
+              {username.slice(0, 1).toUpperCase()}
+            </AppText>
+          </View>
+        )}
+        <View style={styles.headerText}>
+          <AppText
+            size={theme.fontSize.big}
+            color={theme.brush.text}
+            numberOfLines={1}
+          >
+            {username}
+          </AppText>
+          {profile?.details.slice(0, 4).map((item) => (
+            <AppText
+              key={item.label}
+              size={theme.fontSize.small}
+              color={theme.brush.settingsSubtitle}
+              numberOfLines={1}
+            >
+              {item.label}: {item.value}
+            </AppText>
+          ))}
+        </View>
+      </View>
+      {profile?.about ? (
+        <View
+          style={[
+            styles.profilePanel,
+            { backgroundColor: theme.brush.animeItemBackground },
+          ]}
+        >
+          <AppText
+            size={theme.fontSize.medium}
+            color={theme.accentColor}
+            style={styles.panelTitle}
+          >
+            About
+          </AppText>
+          <AppText size={theme.fontSize.normal} color={theme.brush.text}>
+            {profile.about}
+          </AppText>
+        </View>
+      ) : null}
+      <View style={styles.profileActions}>
+        <ProfileAction
+          label="Anime list"
+          onPress={() => router.push("/anime-list?mode=Anime")}
+        />
+        <ProfileAction
+          label="Manga list"
+          onPress={() => router.push("/anime-list?mode=Manga")}
+        />
+        <Ripple
+          accessibilityLabel="Share profile"
+          onPress={() =>
+            void Share.share({
+              title: `${username}'s MAL profile`,
+              message: `https://myanimelist.net/profile/${encodeURIComponent(username)}`,
+            })
+          }
+          style={[
+            styles.shareAction,
+            { backgroundColor: theme.brush.animeItemBackground },
+          ]}
+        >
+          <AppIcon name="share" size={20} color={theme.brush.text} />
+        </Ripple>
+      </View>
+      <View style={styles.profileTabs}>
+        {PROFILE_TABS.map((item) => {
+          const selected = tab === item.key;
+          return (
+            <Ripple
+              key={item.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={() => setTab(item.key)}
+              style={[
+                styles.profileTab,
+                {
+                  backgroundColor: selected
+                    ? theme.accentDark
+                    : theme.brush.animeItemBackground,
+                },
+              ]}
+            >
+              <AppText
+                size={theme.fontSize.small}
+                color={selected ? "#fff" : theme.brush.text}
+                numberOfLines={1}
+              >
+                {item.label}
+              </AppText>
+            </Ripple>
+          );
+        })}
+      </View>
+      {tab === "favorites" ? (
+        <View style={styles.kindTabs}>
+          {FAVORITE_KINDS.map((kind) => {
+            const selected = kind.key === favoriteKind;
+            return (
+              <Ripple
+                key={kind.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => setFavoriteKind(kind.key)}
+                style={[
+                  styles.kindTab,
+                  {
+                    borderBottomColor: selected
+                      ? theme.accentColor
+                      : "transparent",
+                  },
+                ]}
+              >
+                <AppText
+                  size={theme.fontSize.small}
+                  color={selected ? theme.accentColor : theme.brush.text}
+                  numberOfLines={1}
+                >
+                  {kind.label}
+                </AppText>
+              </Ripple>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+
   return (
-    <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
-      <AppBar title={username || 'Profile'} onMenuPress={openDrawer} onRefresh={() => setReloadToken((token) => token + 1)} />
+    <View
+      style={[
+        styles.root,
+        { backgroundColor: theme.brush.deepBackground, paddingTop: insets.top },
+      ]}
+    >
       {!username ? (
-        <EmptyState title="Sign in to view your profile" message="Your profile favorites and friends will appear here." />
+        <EmptyState
+          title="Sign in to view your profile"
+          message="Your profile favorites and friends will appear here."
+        />
       ) : (
         <>
-          <TabStrip tabs={tabs} activeKey={tab} onChange={(key) => setTab(key as ProfileTab)} height={theme.dimens.tabStripHeight} />
-          {tab === 'general' ? (
-            <ScrollView contentContainerStyle={styles.list}>
-              {loadErrors.profile ? <EmptyState title="Profile unavailable" message={loadErrors.profile} /> : null}
-              <View style={[styles.profileSummary, { backgroundColor: theme.brush.animeItemBackground }]}>
-                {(profile?.imageUrl || (auth.username.toLowerCase() === username.toLowerCase() ? auth.picture : '')) ? (
-                  <RemoteImage uri={profile?.imageUrl ?? auth.picture} style={styles.avatar} radius={32} />
-                ) : (
-                  <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.accentDark }]}>
-                    <AppText size={theme.fontSize.big} color="#fff">{username.slice(0, 1).toUpperCase()}</AppText>
-                  </View>
-                )}
-                <View style={styles.headerText}>
-                  <AppText size={theme.fontSize.big} color={theme.brush.text} numberOfLines={1}>{username}</AppText>
-                  {profile?.details.slice(0, 4).map((item) => (
-                    <AppText key={item.label} size={theme.fontSize.small} color={theme.brush.settingsSubtitle} numberOfLines={1}>
-                      {item.label}: {item.value}
-                    </AppText>
-                  ))}
-                </View>
-              </View>
-              <View style={styles.profileActions}>
-                <ProfileAction label="Anime list" onPress={() => router.push('/anime-list?mode=Anime')} />
-                <ProfileAction label="Manga list" onPress={() => router.push('/anime-list?mode=Manga')} />
-                <ProfileAction
-                  label="Share profile"
-                  onPress={() => void Share.share({
-                    title: `${username}'s MAL profile`,
-                    message: `https://myanimelist.net/profile/${encodeURIComponent(username)}`,
-                  })}
+          {tab === "stats" ? (
+            <FlatList
+              data={profile ? (["anime", "manga"] as const) : []}
+              keyExtractor={(kind) => kind}
+              ListHeaderComponent={profileHeader}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={refreshProfile}
+                  colors={[theme.accentColor]}
+                  tintColor={theme.accentColor}
                 />
-              </View>
-              <View style={[styles.profilePanel, { backgroundColor: theme.brush.animeItemBackground }]}>
-                <AppText size={theme.fontSize.medium} color={theme.accentColor} style={styles.panelTitle}>Friends</AppText>
-                {loadErrors.friends ? (
-                  <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>{loadErrors.friends}</AppText>
-                ) : friends.length ? (
-                  <View style={styles.friendAvatars}>
-                    {friends.slice(0, 24).map((friend) => (
-                      <Ripple
-                        key={friend.username}
-                        accessibilityLabel={friend.username}
-                        onPress={() => router.push(`/profile?username=${encodeURIComponent(friend.username)}`)}
-                        style={styles.friendAvatarTap}>
-                        <RemoteImage uri={friend.image} style={styles.friendImage} radius={24} />
-                      </Ripple>
-                    ))}
-                  </View>
-                ) : (
-                  <AppText size={theme.fontSize.normal} color={theme.brush.settingsSubtitle}>No friends found.</AppText>
-                )}
-              </View>
-              {profile ? (
-                <>
-                  {profile.about ? (
-                    <View style={[styles.profilePanel, { backgroundColor: theme.brush.animeItemBackground }]}>
-                      <AppText size={theme.fontSize.medium} color={theme.accentColor} style={styles.panelTitle}>About</AppText>
-                      <AppText size={theme.fontSize.normal} color={theme.brush.text}>{profile.about}</AppText>
-                    </View>
-                  ) : null}
-                </>
-              ) : !loadErrors.profile ? <EmptyState title="No profile information found" /> : null}
-            </ScrollView>
-          ) : tab === 'stats' ? (
-            <ScrollView contentContainerStyle={styles.list}>
-              {loadErrors.profile ? <EmptyState title="Statistics unavailable" message={loadErrors.profile} /> : null}
-              {profile ? (
-                <>
-                  <ProfileStats title="Anime statistics" values={profile.animeStats} />
-                  <ProfileStats title="Manga statistics" values={profile.mangaStats} />
-                </>
-              ) : !loadErrors.profile ? <EmptyState title="No statistics found" /> : null}
-            </ScrollView>
-          ) : tab === 'updates' ? (
-            <>
-              {loadErrors.updates ? <EmptyState title="Updates unavailable" message={loadErrors.updates} /> : null}
-              {!loadErrors.updates && !loading && (profile?.updates.length ?? 0) === 0 ? <EmptyState title="No recent updates found" /> : null}
-              <FlatList
-                data={profile?.updates ?? []}
-                keyExtractor={(entry, index) => `${entry.kind}-${entry.id}-${index}`}
-                contentContainerStyle={styles.list}
-                renderItem={({ item }) => (
-                  <Ripple onPress={() => router.push(`/details?kind=${item.kind}&id=${item.id}&title=${encodeURIComponent(item.title)}`)} style={[styles.favoriteRow, { backgroundColor: theme.brush.animeItemBackground }]}>
-                    <RemoteImage uri={item.imageUrl} style={styles.favoriteImage} />
-                    <View style={styles.updateText}>
-                      <AppText size={theme.fontSize.normal} color={theme.brush.text} numberOfLines={2}>{item.title}</AppText>
-                      <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
-                        {[item.progress, item.date].filter(Boolean).join(' · ') || (item.kind === 'anime' ? 'Anime' : 'Manga')}
-                      </AppText>
-                    </View>
-                  </Ripple>
-                )}
-              />
-            </>
-          ) : tab === 'favorites' ? (
-            <>
-              <View style={styles.kindTabs}>
-                {FAVORITE_KINDS.map((kind) => {
-                  const selected = kind.key === favoriteKind;
-                  return (
-                    <Ripple
-                      key={kind.key}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected }}
-                      onPress={() => setFavoriteKind(kind.key)}
-                      style={[styles.kindTab, { borderBottomColor: selected ? theme.accentColor : 'transparent' }]}>
-                      <AppText size={theme.fontSize.small} color={selected ? theme.accentColor : theme.brush.text}>
-                        {kind.label}
-                      </AppText>
-                    </Ripple>
-                  );
-                })}
-              </View>
-              {loadErrors.favorites ? <EmptyState title="Favorites unavailable" message={loadErrors.favorites} /> : null}
-              {!loadErrors.favorites && !loading && visibleFavorites.length === 0 ? <EmptyState title="No favorites found" /> : null}
-              <FlatList
-                data={visibleFavorites}
-                keyExtractor={(entry) => `${entry.kind}-${entry.id}`}
-                contentContainerStyle={styles.list}
-                renderItem={({ item }) => (
-                  <Ripple onPress={() => openFavorite(item)} style={[styles.favoriteRow, { backgroundColor: theme.brush.animeItemBackground }]}>
-                    <RemoteImage uri={item.image} style={styles.favoriteImage} />
-                    <AppText size={theme.fontSize.normal} color={theme.brush.text} numberOfLines={2} style={styles.favoriteName}>
-                      {item.name}
+              }
+              ListEmptyComponent={
+                loading
+                  ? null
+                  : loadErrors.profile
+                    ? (
+                        <EmptyState
+                          title="Statistics unavailable"
+                          message={loadErrors.profile}
+                        />
+                      )
+                    : <EmptyState title="No statistics found" />
+              }
+              contentContainerStyle={styles.list}
+              renderItem={({ item }) => (
+                <View
+                  style={item === "anime" ? styles.statsSectionGap : undefined}
+                >
+                  <ProfileStats
+                    title={item === "anime" ? "Anime statistics" : "Manga statistics"}
+                    kind={item}
+                    values={
+                      item === "anime"
+                        ? profile?.animeStats ?? []
+                        : profile?.mangaStats ?? []
+                    }
+                  />
+                </View>
+              )}
+            />
+          ) : tab === "updates" ? (
+            <FlatList
+              data={visibleUpdates}
+              keyExtractor={(entry) => `${entry.kind}-${entry.id}`}
+              ListHeaderComponent={profileHeader}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={refreshProfile}
+                  colors={[theme.accentColor]}
+                  tintColor={theme.accentColor}
+                />
+              }
+              ListEmptyComponent={
+                loading
+                  ? null
+                  : loadErrors.updates
+                    ? (
+                        <EmptyState
+                          title="Updates unavailable"
+                          message={loadErrors.updates}
+                        />
+                      )
+                    : <EmptyState title="No updates from the last 3 weeks" />
+              }
+              contentContainerStyle={styles.list}
+              renderItem={({ item }) => (
+                <Ripple
+                  onPress={() =>
+                    router.push(
+                      `/details?kind=${item.kind}&id=${item.id}&title=${encodeURIComponent(item.title)}`,
+                    )
+                  }
+                  style={[
+                    styles.favoriteRow,
+                    { backgroundColor: theme.brush.animeItemBackground },
+                  ]}
+                >
+                  <RemoteImage
+                    uri={item.imageUrl}
+                    style={styles.favoriteImage}
+                  />
+                  <View style={styles.updateText}>
+                    <AppText
+                      size={theme.fontSize.normal}
+                      color={theme.brush.text}
+                      numberOfLines={2}
+                    >
+                      {item.title}
                     </AppText>
-                  </Ripple>
-                )}
-              />
-            </>
+                    <AppText
+                      size={theme.fontSize.small}
+                      color={theme.brush.settingsSubtitle}
+                      numberOfLines={2}
+                    >
+                      {[item.progress, item.date]
+                        .filter(Boolean)
+                        .join(" · ") ||
+                        (item.kind === "anime" ? "Anime" : "Manga")}
+                    </AppText>
+                  </View>
+                </Ripple>
+              )}
+            />
+          ) : tab === "favorites" ? (
+            <FlatList
+              data={visibleFavorites}
+              keyExtractor={(entry) => `${entry.kind}-${entry.id}`}
+              ListHeaderComponent={profileHeader}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={refreshProfile}
+                  colors={[theme.accentColor]}
+                  tintColor={theme.accentColor}
+                />
+              }
+              ListEmptyComponent={
+                loading
+                  ? null
+                  : loadErrors.favorites
+                    ? (
+                        <EmptyState
+                          title="Favorites unavailable"
+                          message={loadErrors.favorites}
+                        />
+                      )
+                    : <EmptyState title="No favorites found" />
+              }
+              contentContainerStyle={styles.list}
+              renderItem={({ item }) => (
+                <Ripple
+                  onPress={() => openFavorite(item)}
+                  style={[
+                    styles.favoriteRow,
+                    { backgroundColor: theme.brush.animeItemBackground },
+                  ]}
+                >
+                  <RemoteImage
+                    uri={item.imageUrl}
+                    style={styles.favoriteImage}
+                  />
+                  <AppText
+                    size={theme.fontSize.normal}
+                    color={theme.brush.text}
+                    numberOfLines={2}
+                    style={styles.favoriteName}
+                  >
+                    {item.name}
+                  </AppText>
+                </Ripple>
+              )}
+            />
+          ) : tab === "friends" ? (
+            <FlatList
+              data={friends}
+              keyExtractor={(friend) => friend.username}
+              ListHeaderComponent={profileHeader}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={refreshProfile}
+                  colors={[theme.accentColor]}
+                  tintColor={theme.accentColor}
+                />
+              }
+              ListEmptyComponent={
+                loading
+                  ? null
+                  : loadErrors.friends
+                    ? (
+                        <EmptyState
+                          title="Friends unavailable"
+                          message={loadErrors.friends}
+                        />
+                      )
+                    : <EmptyState title="No friends found" />
+              }
+              contentContainerStyle={styles.list}
+              renderItem={({ item }) => (
+                <Ripple
+                  accessibilityLabel={`View ${item.username}'s profile`}
+                  onPress={() =>
+                    router.push(
+                      `/profile?username=${encodeURIComponent(item.username)}`,
+                    )
+                  }
+                  style={[
+                    styles.friendRow,
+                    { backgroundColor: theme.brush.animeItemBackground },
+                  ]}
+                >
+                  <RemoteImage
+                    uri={item.imageUrl}
+                    style={styles.friendImage}
+                    radius={8}
+                  />
+                  <View style={styles.friendText}>
+                    <AppText
+                      size={theme.fontSize.normal}
+                      color={theme.brush.text}
+                      numberOfLines={1}
+                    >
+                      {item.username}
+                    </AppText>
+                    {item.lastOnline ? (
+                      <AppText
+                        size={theme.fontSize.small}
+                        color={theme.brush.settingsSubtitle}
+                        numberOfLines={1}
+                      >
+                        {item.lastOnline}
+                      </AppText>
+                    ) : null}
+                  </View>
+                </Ripple>
+              )}
+            />
           ) : null}
         </>
       )}
@@ -359,41 +745,130 @@ export function ProfileScreen() {
   );
 }
 
-function ProfileAction({ label, onPress }: { label: string; onPress: () => void }) {
+function ProfileAction({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   return (
-    <Ripple onPress={onPress} style={[styles.profileAction, { backgroundColor: theme.accentDark }]}>
-      <AppText size={theme.fontSize.small} color="#fff" numberOfLines={1}>{label}</AppText>
+    <Ripple
+      onPress={onPress}
+      style={[styles.profileAction, { backgroundColor: theme.accentDark }]}
+    >
+      <AppText size={theme.fontSize.small} color="#fff" numberOfLines={1}>
+        {label}
+      </AppText>
     </Ripple>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  profileSummary: { minHeight: 96, paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
-  avatar: { width: 58, height: 58 },
-  avatarFallback: { borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
+  profileHeader: { padding: 8, gap: 8 },
+  profileSummary: {
+    minHeight: 112,
+    padding: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+  },
+  avatar: { width: 96, height: 96 },
+  avatarFallback: {
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   headerText: { flex: 1, marginLeft: 12, gap: 3, minWidth: 0 },
-  profileActions: { flexDirection: 'row', gap: 6, marginBottom: 8 },
-  profileAction: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, borderRadius: 3 },
-  kindTabs: { flexDirection: 'row', minHeight: 42 },
-  kindTab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2 },
+  profileActions: { flexDirection: "row", gap: 8 },
+  profileAction: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  shareAction: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+  },
+  profileTabs: { flexDirection: "row", gap: 5 },
+  profileTab: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+    borderRadius: 8,
+  },
+  kindTabs: { flexDirection: "row", minHeight: 42 },
+  kindTab: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    borderBottomWidth: 2,
+  },
   list: { padding: 8, paddingBottom: 24 },
-  profilePanel: { padding: 12, marginBottom: 8, borderRadius: 4 },
+  profilePanel: { padding: 12, borderRadius: 10 },
   panelTitle: { marginBottom: 8 },
-  centeredTitle: { textAlign: 'center' },
-  statusBar: { height: 12, flexDirection: 'row', overflow: 'hidden', borderRadius: 6, marginBottom: 8 },
-  statusLegend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 6, paddingBottom: 8 },
-  statusRow: { width: '47%', flexDirection: 'row', alignItems: 'center', gap: 4 },
+  centeredTitle: { textAlign: "center" },
+  statsSectionGap: { marginBottom: 14 },
+  statusOverview: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  statusLegend: {
+    flex: 1,
+    gap: 8,
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
   statusLabel: { flex: 1 },
-  statistics: { marginTop: 4 },
-  statLine: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
-  friendAvatars: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  friendAvatarTap: { width: 48, height: 48 },
-  favoriteRow: { flexDirection: 'row', alignItems: 'center', minHeight: 72, padding: 8, marginBottom: 4 },
-  favoriteImage: { width: 48, height: 60 },
+  statistics: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  statLine: {
+    width: "48%",
+    minHeight: 48,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    justifyContent: "space-between",
+    gap: 3,
+  },
+  favoriteRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 72,
+    padding: 8,
+    marginBottom: 6,
+    borderRadius: 8,
+  },
+  favoriteImage: { width: 56, height: 72, borderRadius: 4 },
   favoriteName: { flex: 1, paddingHorizontal: 10 },
-  friendImage: { width: 48, height: 48 },
+  friendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 72,
+    padding: 8,
+    marginBottom: 6,
+    borderRadius: 8,
+  },
+  friendImage: { width: 56, height: 56 },
+  friendText: { flex: 1, paddingHorizontal: 10, gap: 4 },
   updateText: { flex: 1, paddingHorizontal: 10, gap: 4 },
 });

@@ -608,11 +608,6 @@ export function AnimeListScreen({
             label: 'Sort list',
             onPress: () => openDropdown('sorting', 0, 2),
           }] : []),
-          {
-            icon: 'reload' as const,
-            label: 'Refresh list',
-            onPress: () => void onRefresh(),
-          },
         ]}
       />
       {header}

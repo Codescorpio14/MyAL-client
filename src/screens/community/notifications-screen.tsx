@@ -58,10 +58,6 @@ export function NotificationsScreen() {
       <AppBar
         title="Notifications"
         onMenuPress={openDrawer}
-        onRefresh={() => {
-          setRefreshing(true);
-          void load();
-        }}
       />
       {!auth.authenticated ? (
         <EmptyState title="Sign in to view notifications" message="Your MAL notifications require an authenticated account." style={styles.flex} />

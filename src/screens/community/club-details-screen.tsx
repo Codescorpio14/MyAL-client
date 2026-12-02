@@ -115,7 +115,6 @@ export function ClubDetailsScreen() {
       <AppBar
         title={details?.name ?? fallbackName ?? 'Club'}
         onMenuPress={() => router.back()}
-        onRefresh={refresh}
         right={details ? (
           <Ripple disabled={saving} onPress={() => void runMembershipAction()} style={styles.memberAction}>
             <AppText size={theme.fontSize.small} color="#fff">

@@ -7,7 +7,10 @@ const gate = new RequestGate(250);
 async function malPage(path: string): Promise<string> {
   return gate.run(() =>
     withRetries(
-      () => fetchText(`https://myanimelist.net/${path}`, { headers: { 'User-Agent': 'MALClient/3.0' } }),
+      () =>
+        fetchText(`https://myanimelist.net/${path}`, {
+          headers: { 'User-Agent': 'MALClient/3.0' },
+        }),
       3
     )
   );

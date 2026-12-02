@@ -114,10 +114,6 @@ export function MessagesScreen() {
       <AppBar
         title={title}
         onMenuPress={selected ? () => setSelected(null) : openDrawer}
-        onRefresh={() => {
-          setRefreshing(true);
-          void load();
-        }}
         right={selected ? (
           <Ripple onPress={() => setShowReply(true)} style={styles.headerAction}>
             <AppText color="#fff" size={theme.fontSize.small}>Reply</AppText>

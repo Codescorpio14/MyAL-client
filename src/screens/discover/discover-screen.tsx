@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { DiscoverShelf, fetchDiscoverShelves } from '@/api/discover';
@@ -103,42 +103,53 @@ export function DiscoverScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
-      <AppBar title="Discover" onMenuPress={openDrawer} onRefresh={() => void load(true)} />
-      {loadError ? (
-        <EmptyState icon="search" title="Could not load Discover" message={loadError} style={styles.empty} />
-      ) : (
-        <ScrollView contentContainerStyle={styles.content}>
-          {visibleShelves.length === 0 && !loading ? (
-            <EmptyState icon="search" title="No discovery lists available" style={styles.empty} />
-          ) : null}
-          {visibleShelves.map((shelf) => (
-            <View key={shelf.key} style={styles.shelf}>
-              <AppText size={theme.fontSize.medium} weight="medium" color={theme.brush.text} style={styles.shelfTitle}>
-                {shelf.title}
-              </AppText>
-              {shelf.error ? (
-                <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle} style={styles.message}>
-                  {shelf.error}
+      <AppBar title="Discover" onMenuPress={openDrawer} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void load(true)}
+            colors={[theme.accentColor]}
+            tintColor={theme.accentColor}
+          />
+        }>
+        {loadError ? (
+          <EmptyState icon="search" title="Could not load Discover" message={loadError} style={styles.empty} />
+        ) : (
+          <>
+            {visibleShelves.length === 0 && !loading ? (
+              <EmptyState icon="search" title="No discovery lists available" style={styles.empty} />
+            ) : null}
+            {visibleShelves.map((shelf) => (
+              <View key={shelf.key} style={styles.shelf}>
+                <AppText size={theme.fontSize.medium} weight="medium" color={theme.brush.text} style={styles.shelfTitle}>
+                  {shelf.title}
                 </AppText>
-              ) : shelf.items.length === 0 ? (
-                <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle} style={styles.message}>
-                  No titles to show right now.
-                </AppText>
-              ) : (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.shelfItems}>
-                  {shelf.items.map((item) => (
-                    <DiscoverCard key={`${item.kind}-${item.id}`} item={item} />
-                  ))}
-                </ScrollView>
-              )}
-            </View>
-          ))}
-        </ScrollView>
-      )}
-      <LoadingOverlay visible={loading || refreshing} />
+                {shelf.error ? (
+                  <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle} style={styles.message}>
+                    {shelf.error}
+                  </AppText>
+                ) : shelf.items.length === 0 ? (
+                  <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle} style={styles.message}>
+                    No titles to show right now.
+                  </AppText>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.shelfItems}>
+                    {shelf.items.map((item) => (
+                      <DiscoverCard key={`${item.kind}-${item.id}`} item={item} />
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+            ))}
+          </>
+        )}
+      </ScrollView>
+      <LoadingOverlay visible={loading} />
     </View>
   );
 }
@@ -146,7 +157,7 @@ export function DiscoverScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   empty: { flex: 1 },
-  content: { paddingVertical: 18, paddingBottom: 28, gap: 22 },
+  content: { flexGrow: 1, paddingVertical: 18, paddingBottom: 28, gap: 22 },
   shelf: { gap: 9 },
   shelfTitle: { marginHorizontal: 14 },
   shelfItems: { paddingHorizontal: 12, gap: 9 },

@@ -57,56 +57,54 @@ export function OthersScreen() {
       <FloatingSearchBar
         placeholder="Global search"
         onPress={() => router.push("/search")}
-        above={
-          <View
-            style={[
-              styles.accountRow,
-              { backgroundColor: theme.brush.pivotHeaderBackground },
-            ]}
-          >
-            <Ripple
-              accessibilityRole="button"
-              accessibilityLabel="Open profile"
-              onPress={() => router.push("/profile")}
-              style={styles.profile}
-            >
-              {auth.picture ? (
-                <RemoteImage uri={auth.picture} style={styles.avatar} radius={22} />
-              ) : (
-                <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.accentDark }]}>
-                  <AppIcon name="account" size={23} color="#fff" />
-                </View>
-              )}
-              <AppText
-                size={theme.fontSize.medium}
-                weight="medium"
-                color={theme.brush.text}
-                numberOfLines={1}
-                style={styles.username}
-              >
-                {auth.username}
-              </AppText>
-            </Ripple>
-            <Ripple
-              accessibilityRole="button"
-              accessibilityLabel="Notifications"
-              onPress={() => router.push("/notifications")}
-              style={styles.accountAction}
-            >
-              <AppIcon name="notification" size={22} color={theme.brush.text} />
-            </Ripple>
-            <Ripple
-              accessibilityRole="button"
-              accessibilityLabel="Messages"
-              onPress={() => router.push("/messages")}
-              style={styles.accountAction}
-            >
-              <AppIcon name="message" size={22} color={theme.brush.text} />
-            </Ripple>
-          </View>
-        }
       />
       <ScrollView contentContainerStyle={styles.content}>
+        <View
+          style={[
+            styles.accountRow,
+            { backgroundColor: theme.brush.pivotHeaderBackground },
+          ]}
+        >
+          <Ripple
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+            onPress={() => router.push("/profile")}
+            style={styles.profile}
+          >
+            {auth.picture ? (
+              <RemoteImage uri={auth.picture} style={styles.avatar} radius={22} />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.accentDark }]}>
+                <AppIcon name="account" size={23} color="#fff" />
+              </View>
+            )}
+            <AppText
+              size={theme.fontSize.medium}
+              weight="medium"
+              color={theme.brush.text}
+              numberOfLines={1}
+              style={styles.username}
+            >
+              {auth.username}
+            </AppText>
+          </Ripple>
+          <Ripple
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+            onPress={() => router.push("/notifications")}
+            style={[styles.accountAction, { backgroundColor: theme.mode === "dark" ? "#493137" : "#FCE8EB" }]}
+          >
+            <AppIcon name="notification" size={22} color={theme.mode === "dark" ? "#F2A5B0" : "#B94053"} />
+          </Ripple>
+          <Ripple
+            accessibilityRole="button"
+            accessibilityLabel="Messages"
+            onPress={() => router.push("/messages")}
+            style={[styles.accountAction, { backgroundColor: theme.mode === "dark" ? "#293A4A" : "#E5F1FC" }]}
+          >
+            <AppIcon name="message" size={22} color={theme.mode === "dark" ? "#9BCBF3" : "#367FB5"} />
+          </Ripple>
+        </View>
         {SECTIONS.map((section) => (
           <View key={section.title} style={styles.section}>
             <AppText
@@ -171,7 +169,7 @@ const styles = StyleSheet.create({
   avatar: { width: 40, height: 40 },
   avatarFallback: { borderRadius: 20, alignItems: "center", justifyContent: "center" },
   username: { flex: 1 },
-  accountAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  accountAction: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", marginLeft: 8 },
   section: { gap: 8 },
   sectionTitle: { marginLeft: 8 },
   routeList: { borderRadius: 16, overflow: "hidden" },

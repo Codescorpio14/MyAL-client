@@ -101,7 +101,7 @@ export function ClubsScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
-      <AppBar title="Clubs" onMenuPress={openDrawer} onRefresh={refresh} />
+      <AppBar title="Clubs" onMenuPress={openDrawer} />
       <TabStrip
         tabs={tabs}
         activeKey={mode}

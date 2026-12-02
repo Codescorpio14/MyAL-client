@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { applyListUpdate, removeEntry } from '@/api/library';
 import { fetchDetails, ListStatusUpdate, MalDetails } from '@/api/mal';
 import { statusToInt, statusToString } from '@/api/status';
+import { useAuth } from '@/api/auth';
+import { isProfileFavorite } from '@/api/scrape';
 import { availableEpisodeCount, RelationGroup, relations, reviews, TenraiReview } from '@/api/tenrai';
 import {
   ANIME_STATUS_LIST,
@@ -166,6 +168,7 @@ export function DetailsScreen() {
 
 function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
   const theme = useTheme();
+  const auth = useAuth();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const stackBase = pathname.startsWith('/anime/') ? '/anime' : pathname.startsWith('/manga/') ? '/manga' : '';
@@ -196,6 +199,7 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
   const [finishDateValue, setFinishDateValue] = useState('');
   const [dateError, setDateError] = useState<string | null>(null);
   const [favourite, setFavourite] = useState(false);
+  const [favoriteStatusError, setFavoriteStatusError] = useState<string | null>(null);
   const [moreAnchor, setMoreAnchor] = useState<FlyoutRect | null>(null);
   const moreRef = useRef<View | null>(null);
 
@@ -232,6 +236,29 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
       alive = false;
     };
   }, [kind, id]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve()
+      .then(() => {
+        if (!auth.username) throw new Error('Sign in to load MAL favorites.');
+        return isProfileFavorite(auth.username, kind, id);
+      })
+      .then((value) => {
+        if (active) {
+          setFavourite(value);
+          setFavoriteStatusError(null);
+        }
+      })
+      .catch((cause) => {
+        if (active) {
+          setFavoriteStatusError(cause instanceof Error ? cause.message : 'Unable to check MAL favorites.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [auth.username, kind, id]);
 
   useEffect(() => {
     if (
@@ -486,8 +513,8 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
                         accessibilityRole="button"
                         accessibilityLabel={`Decrease ${progressLabel.toLowerCase()}`}
                         onPress={() => changeProgress(-1)}
-                        style={styles.progressStep}>
-                        <AppIcon name="minus" size={16} color={theme.brush.text} />
+                        style={[styles.progressStep, { backgroundColor: theme.accentColor, borderColor: theme.accentColor }]}>
+                        <AppIcon name="minus" size={16} color="#fff" />
                       </Ripple>
                       <Ripple
                         accessibilityRole="button"
@@ -523,7 +550,12 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
                 <View style={styles.favMore}>
                   <IconButton
                     icon={favourite ? 'favourite' : 'unfavourite'}
-                    onPress={() => setFavourite((v) => !v)}
+                    color={favourite ? '#FFD54F' : theme.brush.settingsSubtitle}
+                    onPress={() =>
+                      setFavoriteStatusError(
+                        'MAL requires website verification to change favorites. No changes were made.',
+                      )
+                    }
                   />
                   <View ref={moreRef} collapsable={false}>
                     <IconButton
@@ -534,6 +566,11 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
                     />
                   </View>
                 </View>
+                {favoriteStatusError ? (
+                  <AppText size={theme.fontSize.small} color={theme.semantic.notificationRed}>
+                    {favoriteStatusError}
+                  </AppText>
+                ) : null}
               </View>
             </View>
           </View>
@@ -1129,7 +1166,7 @@ function RelatedTab({
         title: entry.name,
         relation: group.relation ?? '',
         kind: entry.type === 'manga' ? 'manga' : 'anime',
-        image: entry.images?.jpg?.small_image_url ?? entry.images?.jpg?.image_url,
+        image: entry.images?.jpg?.large_image_url ?? entry.images?.jpg?.image_url,
       });
     }
   }

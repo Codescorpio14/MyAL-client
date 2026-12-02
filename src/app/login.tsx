@@ -278,6 +278,7 @@ export default function LoginScreen() {
           originWhitelist={["*"]}
           javaScriptEnabled
           domStorageEnabled
+          sharedCookiesEnabled
           thirdPartyCookiesEnabled
           onMessage={onMessage}
           onLoadEnd={(event) => {

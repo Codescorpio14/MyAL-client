@@ -105,11 +105,35 @@ export function season(year: number, seasonName: string, page = 1) {
 /* ----------------------------- details ---------------------------- */
 
 export function animeDetails(id: number) {
-  return get<Record<string, unknown>>(`/anime/${id}`);
+  return get<TenraiMediaDetails>(`/anime/${id}`);
 }
 
 export function mangaDetails(id: number) {
-  return get<Record<string, unknown>>(`/manga/${id}`);
+  return get<TenraiMediaDetails>(`/manga/${id}`);
+}
+
+interface TenraiMediaDetails {
+  images?: {
+    jpg?: {
+      image_url?: string;
+      large_image_url?: string;
+    };
+  };
+}
+
+export function mediaThumbnail(kind: 'anime' | 'manga', id: number): Promise<string | undefined> {
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new Error('A valid MAL media ID is required to load its thumbnail.');
+  }
+  return cachedQuery(
+    'tenrai',
+    `history_thumbnail_v1_${kind}_${id}`,
+    async () => {
+      const response = await (kind === 'anime' ? animeDetails(id) : mangaDetails(id));
+      return response.data.images?.jpg?.large_image_url ?? response.data.images?.jpg?.image_url;
+    },
+    { ttlDays: 30, staleWhenOffline: true },
+  );
 }
 
 export function animeThemes(id: number) {
@@ -172,7 +196,7 @@ export interface RelationEntry {
   mal_id: number;
   type: string;
   name: string;
-  images?: { jpg?: { image_url?: string; small_image_url?: string } };
+  images?: { jpg?: { image_url?: string; large_image_url?: string; small_image_url?: string } };
 }
 
 export interface RelationGroup {
@@ -186,14 +210,4 @@ export function characters(kind: 'anime' | 'manga', id: number) {
 
 export function relations(kind: 'anime' | 'manga', id: number) {
   return get<RelationGroup[]>(`/${kind}/${id}/relations`);
-}
-
-/* ------------------------- profile / social ----------------------- */
-
-export function userFavorites(username: string) {
-  return get<Record<string, unknown>>(`/users/${encodeURIComponent(username)}/favorites`);
-}
-
-export function userFriends(username: string, page = 1) {
-  return get<Record<string, unknown>[]>(`/users/${encodeURIComponent(username)}/friends`, { page });
 }

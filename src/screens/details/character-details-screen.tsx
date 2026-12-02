@@ -4,15 +4,19 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppBar } from '@/components/shell/app-bar';
 import { useOpenDrawer } from '@/components/shell/use-open-drawer';
+import { AppIcon } from '@/components/ui/app-icons';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
 import { RemoteImage } from '@/components/ui/remote-image';
 import { Ripple } from '@/components/ui/ripple';
+import { useAuth } from '@/api/auth';
 import { ScrappedCharacter, ScrappedEntry, fetchCharacterDetails } from '@/api/mal-details-scrape';
+import { isProfileFavorite } from '@/api/scrape';
 import { useTheme } from '@/theme/theme-context';
 
 export function CharacterDetailsScreen() {
   const theme = useTheme();
+  const auth = useAuth();
   const openDrawer = useOpenDrawer();
   const { id, title } = useLocalSearchParams<{ id?: string; title?: string }>();
   const pathname = usePathname();
@@ -24,6 +28,8 @@ export function CharacterDetailsScreen() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [spoilersVisible, setSpoilersVisible] = useState(false);
+  const [favorite, setFavorite] = useState(false);
+  const [favoriteStatusError, setFavoriteStatusError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -46,6 +52,30 @@ export function CharacterDetailsScreen() {
     };
   }, [characterId, validId]);
 
+  useEffect(() => {
+    let active = true;
+    if (!validId) return;
+    void Promise.resolve()
+      .then(() => {
+        if (!auth.username) throw new Error('Sign in to load MAL favorites.');
+        return isProfileFavorite(auth.username, 'character', characterId);
+      })
+      .then((value) => {
+        if (active) {
+          setFavorite(value);
+          setFavoriteStatusError(null);
+        }
+      })
+      .catch((cause) => {
+        if (active) {
+          setFavoriteStatusError(cause instanceof Error ? cause.message : 'Unable to check MAL favorites.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [auth.username, characterId, validId]);
+
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
       <AppBar title={character?.name ?? title ?? 'Character details'} onMenuPress={openDrawer} />
@@ -65,8 +95,25 @@ export function CharacterDetailsScreen() {
                   {detail}
                 </AppText>
               ))}
+              <Ripple
+                accessibilityRole="button"
+                accessibilityLabel={favorite ? 'Remove character from favorites' : 'Add character to favorites'}
+                onPress={() =>
+                  setFavoriteStatusError(
+                    'MAL requires website verification to change favorites. No changes were made.',
+                  )
+                }
+                style={[styles.favoriteButton, { backgroundColor: theme.brush.hamburgerInnerBackground }]}
+              >
+                <AppIcon name={favorite ? 'favourite' : 'unfavourite'} size={22} color={favorite ? '#FFD54F' : theme.brush.settingsSubtitle} />
+              </Ripple>
             </View>
           </View>
+          {favoriteStatusError ? (
+            <AppText size={theme.fontSize.small} color={theme.semantic.notificationRed}>
+              {favoriteStatusError}
+            </AppText>
+          ) : null}
 
           {character.biography ? (
             <View style={styles.section}>
@@ -166,6 +213,7 @@ const styles = StyleSheet.create({
   profile: { flexDirection: 'row', minHeight: 200, padding: 12, borderRadius: 12, margin: 10, gap: 14 },
   portrait: { width: 130, height: 176, borderRadius: 8 },
   profileText: { flex: 1, justifyContent: 'flex-start', paddingTop: 8, gap: 8 },
+  favoriteButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-end', marginTop: 'auto' },
   section: { paddingHorizontal: 12, paddingBottom: 8 },
   sectionTitle: { marginTop: 14, marginBottom: 8 },
   bodyText: { lineHeight: 21, padding: 12, borderRadius: 10 },

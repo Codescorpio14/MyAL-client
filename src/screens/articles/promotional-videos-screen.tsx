@@ -60,7 +60,7 @@ export function PromotionalVideosScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
-      <AppBar title="Promotional Videos" onMenuPress={openDrawer} onRefresh={refresh} />
+      <AppBar title="Promotional Videos" onMenuPress={openDrawer} />
       {error && !loading && videos.length === 0 ? (
         <EmptyState icon="video" title="Could not load videos" message={error} style={styles.flex} />
       ) : null}
