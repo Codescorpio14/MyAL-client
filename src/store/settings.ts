@@ -27,6 +27,7 @@ export interface AppSettings {
   preferEnglishTitles: boolean;
   /** `Settings.EnableCache` */
   cacheEnabled: boolean;
+  autoCheckForUpdates: boolean;
   calendarIncludeWatching: boolean;
   calendarIncludePlanned: boolean;
   calendarMondayFirst: boolean;
@@ -44,6 +45,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pullToRefreshEnabled: true,
   preferEnglishTitles: false,
   cacheEnabled: true,
+  autoCheckForUpdates: true,
   calendarIncludeWatching: true,
   calendarIncludePlanned: true,
   calendarMondayFirst: false,
