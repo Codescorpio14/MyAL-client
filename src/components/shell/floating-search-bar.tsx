@@ -19,13 +19,21 @@ export interface SearchBarAction {
   onPress: () => void;
 }
 
+export interface SearchBarTextAction {
+  text: string;
+  label: string;
+  onPress: () => void;
+}
+
 interface FloatingSearchBarProps {
   placeholder: string;
   value?: string;
   onChangeText?: (value: string) => void;
   onPress?: () => void;
+  leadingAction?: SearchBarTextAction;
   actions?: SearchBarAction[];
   above?: React.ReactNode;
+  flat?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -34,25 +42,59 @@ export function FloatingSearchBar({
   value = "",
   onChangeText,
   onPress,
+  leadingAction,
   actions = [],
   above,
+  flat = false,
   style,
 }: FloatingSearchBarProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 8 }, style]}>
+    <View
+      style={[
+        styles.container,
+        flat && styles.flatContainer,
+        flat && { backgroundColor: theme.brush.appBars },
+        { paddingTop: insets.top + (flat ? 0 : 8) },
+        style,
+      ]}
+    >
       {above}
       <View
         style={[
           styles.bar,
+          flat && styles.flatBar,
           {
-            backgroundColor: theme.brush.hamburgerInnerBackground,
+            backgroundColor: flat ? theme.brush.appBars : theme.brush.hamburgerInnerBackground,
             shadowColor: "#000",
           },
         ]}
       >
+        {leadingAction ? (
+          <Ripple
+            accessibilityRole="button"
+            accessibilityLabel={leadingAction.label}
+            onPress={leadingAction.onPress}
+            style={styles.leadingAction}
+          >
+            <AppText
+              size={theme.fontSize.small}
+              weight="medium"
+              color={theme.accentColor}
+              numberOfLines={1}
+            >
+              {leadingAction.text}
+            </AppText>
+            <View
+              style={[
+                styles.leadingChevron,
+                { borderColor: theme.accentColor },
+              ]}
+            />
+          </Ripple>
+        ) : null}
         {onPress ? (
           <Ripple
             accessibilityRole="button"
@@ -71,7 +113,12 @@ export function FloatingSearchBar({
             </AppText>
           </Ripple>
         ) : (
-          <>
+          <View
+            style={[
+              styles.searchInputContainer,
+              { backgroundColor: theme.brush.hamburgerInnerBackground },
+            ]}
+          >
             <AppIcon name="search" size={21} color={theme.brush.settingsSubtitle} />
             <TextInput
               accessibilityLabel={placeholder}
@@ -83,7 +130,7 @@ export function FloatingSearchBar({
               returnKeyType="search"
               style={[styles.input, { color: theme.brush.text }]}
             />
-          </>
+          </View>
         )}
         {actions.map((action) => (
           <Ripple
@@ -107,6 +154,11 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 10,
   },
+  flatContainer: {
+    paddingHorizontal: 0,
+    paddingBottom: 0,
+    gap: 0,
+  },
   bar: {
     minHeight: 52,
     flexDirection: "row",
@@ -119,11 +171,48 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 10,
   },
+  flatBar: {
+    borderRadius: 0,
+    elevation: 0,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 0 },
+    paddingLeft: 4,
+    paddingRight: 4,
+  },
+  leadingAction: {
+    minWidth: 76,
+    maxWidth: 108,
+    height: 52,
+    paddingHorizontal: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  leadingChevron: {
+    width: 7,
+    height: 7,
+    marginTop: -4,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    transform: [{ rotate: "45deg" }],
+  },
+  searchInputContainer: {
+    flex: 1,
+    minWidth: 0,
+    height: 38,
+    marginHorizontal: 6,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 19,
+  },
   input: {
     flex: 1,
     minWidth: 0,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
     fontSize: 14,
   },
   searchLink: {

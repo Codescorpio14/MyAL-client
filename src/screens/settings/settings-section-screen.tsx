@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import Constants from 'expo-constants';
 import React from 'react';
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { useAuth } from '@/api/auth';
 import { AppBar } from '@/components/shell/app-bar';
@@ -11,12 +11,11 @@ import { setSetting, updateSettings, useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/theme-context';
 import { ACCENTS } from '@/theme/tokens';
 
-type Section = 'general' | 'calendar' | 'notifications' | 'friends' | 'account' | 'about';
+type Section = 'appearance' | 'general' | 'calendar' | 'notifications' | 'friends' | 'account' | 'about';
 type ToggleSetting =
   | 'listSortAscending'
   | 'pullToRefreshEnabled'
   | 'preferEnglishTitles'
-  | 'showPriorities'
   | 'cacheEnabled'
   | 'calendarIncludeWatching'
   | 'calendarIncludePlanned'
@@ -73,6 +72,7 @@ export function SettingsSectionScreen() {
   const params = useLocalSearchParams<{ section?: string }>();
   const section = (typeof params.section === 'string' ? params.section.toLowerCase() : 'general') as Section;
   const title = {
+    appearance: 'Appearance',
     general: 'General',
     calendar: 'Calendar',
     notifications: 'Notifications',
@@ -87,39 +87,37 @@ export function SettingsSectionScreen() {
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
       <AppBar title={title} onMenuPress={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content}>
-        {section === 'general' ? (
-          <>
-            <Group title="Appearance">
-              <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.groupLabel}>Theme</AppText>
-              <View style={styles.choiceRow}>
-                <Choice label="Light" selected={settings.themeMode === 'light'} onPress={() => updateSettings({ themeMode: 'light' })} />
-                <Choice label="Dark" selected={settings.themeMode === 'dark'} onPress={() => updateSettings({ themeMode: 'dark' })} />
-              </View>
-              <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.groupLabel}>Accent color</AppText>
-              <View style={styles.accentRow}>
-                {ACCENTS.map((accent) => (
-                  <Ripple
-                    key={accent.key}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${accent.label} accent`}
-                    accessibilityState={{ selected: settings.accent === accent.key }}
-                    onPress={() => updateSettings({ accent: accent.key })}
-                    style={[styles.accentChoice, {
-                      backgroundColor: accent.base,
-                      borderColor: settings.accent === accent.key ? theme.brush.text : theme.brush.detailsGeneralBorder,
-                    }]}
-                  />
-                ))}
-              </View>
-            </Group>
-            <Group title="Lists and content">
-              <ToggleRow title="Sort lists ascending" description="Use ascending order for the selected list sort." value={settings.listSortAscending} onValueChange={(v) => toggle('listSortAscending', v)} />
-              <ToggleRow title="Pull to refresh" description="Allow pulling a list down to reload it." value={settings.pullToRefreshEnabled} onValueChange={(v) => toggle('pullToRefreshEnabled', v)} />
-              <ToggleRow title="Prefer English titles" description="Use English alternative titles when available." value={settings.preferEnglishTitles} onValueChange={(v) => toggle('preferEnglishTitles', v)} />
-              <ToggleRow title="Show list priorities" description="Display priority markers on list entries." value={settings.showPriorities} onValueChange={(v) => toggle('showPriorities', v)} />
-              <ToggleRow title="Cache content" description="Store fetched content for faster loading and offline use." value={settings.cacheEnabled} onValueChange={(v) => toggle('cacheEnabled', v)} />
-            </Group>
-          </>
+        {section === 'appearance' ? (
+          <Group title="Appearance">
+            <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.groupLabel}>Theme</AppText>
+            <View style={styles.choiceRow}>
+              <Choice label="Light" selected={settings.themeMode === 'light'} onPress={() => updateSettings({ themeMode: 'light' })} />
+              <Choice label="Dark" selected={settings.themeMode === 'dark'} onPress={() => updateSettings({ themeMode: 'dark' })} />
+            </View>
+            <AppText size={theme.fontSize.normal} color={theme.brush.text} style={styles.groupLabel}>Accent color</AppText>
+            <View style={styles.accentRow}>
+              {ACCENTS.map((accent) => (
+                <Ripple
+                  key={accent.key}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${accent.label} accent`}
+                  accessibilityState={{ selected: settings.accent === accent.key }}
+                  onPress={() => updateSettings({ accent: accent.key })}
+                  style={[styles.accentChoice, {
+                    backgroundColor: accent.base,
+                    borderColor: settings.accent === accent.key ? theme.brush.text : theme.brush.detailsGeneralBorder,
+                  }]}
+                />
+              ))}
+            </View>
+          </Group>
+        ) : section === 'general' ? (
+          <Group title="Lists and content">
+            <ToggleRow title="Sort lists ascending" description="Use ascending order for the selected list sort." value={settings.listSortAscending} onValueChange={(v) => toggle('listSortAscending', v)} />
+            <ToggleRow title="Pull to refresh" description="Allow pulling a list down to reload it." value={settings.pullToRefreshEnabled} onValueChange={(v) => toggle('pullToRefreshEnabled', v)} />
+            <ToggleRow title="Prefer English titles" description="Use English alternative titles when available." value={settings.preferEnglishTitles} onValueChange={(v) => toggle('preferEnglishTitles', v)} />
+            <ToggleRow title="Cache content" description="Store fetched content for faster loading and offline use." value={settings.cacheEnabled} onValueChange={(v) => toggle('cacheEnabled', v)} />
+          </Group>
         ) : section === 'calendar' ? (
           <Group title="Calendar behavior">
             <ToggleRow title="Include watching anime" description="Show currently watching anime in the schedule." value={settings.calendarIncludeWatching} onValueChange={(v) => toggle('calendarIncludeWatching', v)} />
@@ -144,6 +142,26 @@ export function SettingsSectionScreen() {
               Version {Constants.expoConfig?.version ?? '0.7.0-beta.1'}
             </AppText>
             <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>A React Native companion client for MyAnimeList.</AppText>
+            <Ripple
+              accessibilityRole="link"
+              accessibilityLabel="Open MyAL-client GitHub repository"
+              onPress={() => void Linking.openURL('https://github.com/Codescorpio14/MyAL-client')}
+              style={styles.aboutLink}
+            >
+              <AppText size={theme.fontSize.small} color={theme.accentColor}>
+                github.com/Codescorpio14/MyAL-client
+              </AppText>
+            </Ripple>
+            <Ripple
+              accessibilityRole="link"
+              accessibilityLabel="Open GitHub profile for Codescorpio14"
+              onPress={() => void Linking.openURL('https://github.com/Codescorpio14')}
+              style={styles.aboutLink}
+            >
+              <AppText size={theme.fontSize.small} color={theme.accentColor}>
+                GitHub: @Codescorpio14
+              </AppText>
+            </Ripple>
           </Group>
         ) : (
           <Group title={title}>
@@ -182,4 +200,5 @@ const styles = StyleSheet.create({
   toggleRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   toggleCopy: { flex: 1, paddingVertical: 10, paddingRight: 12, gap: 3 },
   action: { minHeight: 42, alignItems: 'center', justifyContent: 'center', marginTop: 12, borderRadius: 4 },
+  aboutLink: { alignSelf: 'flex-start', paddingVertical: 4 },
 });

@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Dimensions,
@@ -116,6 +116,13 @@ export function AnimeListScreen({
   const settings = useSettings();
   const auth = useAuth();
   const params = useLocalSearchParams<ListParams>();
+  const pathname = usePathname();
+  const detailsPath: '/anime/details' | '/manga/details' | '/details' =
+    pathname === '/anime' || pathname.startsWith('/anime/')
+      ? '/anime/details'
+      : pathname === '/manga' || pathname.startsWith('/manga/')
+        ? '/manga/details'
+        : '/details';
 
   const mode = (params.mode as WorkMode) || initialMode;
   const config = useMemo(() => modeConfig(mode), [mode]);
@@ -332,10 +339,10 @@ export function AnimeListScreen({
 
   const openItem = useCallback((item: LibraryItem) => {
     router.push({
-      pathname: '/details',
+      pathname: detailsPath,
       params: { kind: item.kind, id: String(item.id), title: item.title },
     });
-  }, []);
+  }, [detailsPath]);
 
   const itemActions = useMemo<ItemActions>(
     () => ({
@@ -397,8 +404,9 @@ export function AnimeListScreen({
 
   /* -------------------------- render ---------------------------- */
   const widthDp = Dimensions.get('window').width;
+  const listHorizontalPadding = 6;
   const gridCols = Math.max(3, Math.floor(widthDp / 133));
-  const gridCellWidth = Math.min(133 * gridCols, widthDp) / gridCols;
+  const gridCellWidth = Math.min(133 * gridCols, widthDp - listHorizontalPadding * 2) / gridCols;
 
   const showEmpty = !loading && !loadError && displayItems.length === 0;
   const filterSection: DropdownSection | null = config.isOwnList
@@ -494,9 +502,21 @@ export function AnimeListScreen({
     setDropdown({
       section,
       anchor: {
-        x: width - 14 - (count - index) * 40,
-        y: insets.top + 8,
+        x: width - 4 - (count - index) * 40,
+        y: insets.top,
         width: 40,
+        height: 52,
+      },
+    });
+  };
+
+  const openLeadingDropdown = (section: DropdownSection) => {
+    setDropdown({
+      section,
+      anchor: {
+        x: 0,
+        y: insets.top,
+        width: 108,
         height: 52,
       },
     });
@@ -559,27 +579,34 @@ export function AnimeListScreen({
       </Ripple>
     ) : null;
 
+  const currentFilterLabel =
+    filterSection === 'filters'
+      ? statusInt === 1
+        ? config.filter1Label
+        : statusInt === 6
+          ? config.filter5Label
+          : statusInt === 7
+            ? config.statusAllLabel
+            : statusToString(statusInt, kind)
+      : topType;
+
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
       <FloatingSearchBar
         placeholder={`Search ${kind === 'anime' ? 'Anime' : 'Manga'}`}
         value={query}
         onChangeText={setQuery}
+        flat
+        leadingAction={filterSection ? {
+          text: currentFilterLabel,
+          label: `Filter: ${currentFilterLabel}`,
+          onPress: () => openLeadingDropdown(filterSection),
+        } : undefined}
         actions={[
-          ...(filterSection ? [{
-            icon: 'filter' as const,
-            label: 'Filter by status',
-            onPress: () =>
-              openDropdown(
-                filterSection,
-                0,
-                (filterSection ? 1 : 0) + (config.sortingEnabled ? 1 : 0) + 1
-              ),
-          }] : []),
           ...(config.sortingEnabled ? [{
             icon: 'sort' as const,
             label: 'Sort list',
-            onPress: () => openDropdown('sorting', filterSection ? 1 : 0, (filterSection ? 1 : 0) + 2),
+            onPress: () => openDropdown('sorting', 0, 2),
           }] : []),
           {
             icon: 'reload' as const,
@@ -745,7 +772,7 @@ export function AnimeListScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  listContent: { flexGrow: 1 },
+  listContent: { flexGrow: 1, paddingHorizontal: 6, paddingTop: 6 },
   gridRow: { alignItems: 'flex-start' },
   loadMore: {
     height: 48,

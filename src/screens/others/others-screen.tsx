@@ -46,7 +46,12 @@ export function OthersScreen() {
         placeholder="Global search"
         onPress={() => router.push("/search")}
         above={
-          <View style={styles.accountRow}>
+          <View
+            style={[
+              styles.accountRow,
+              { backgroundColor: theme.brush.pivotHeaderBackground },
+            ]}
+          >
             <Ripple
               accessibilityRole="button"
               accessibilityLabel="Open profile"
@@ -143,7 +148,13 @@ export function OthersScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: 14, paddingTop: 4, paddingBottom: 20, gap: 18 },
-  accountRow: { minHeight: 48, flexDirection: "row", alignItems: "center" },
+  accountRow: {
+    minHeight: 56,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 14,
+  },
   profile: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   avatar: { width: 40, height: 40 },
   avatarFallback: { borderRadius: 20, alignItems: "center", justifyContent: "center" },

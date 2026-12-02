@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import {
   CommunityRecommendation,
@@ -22,8 +23,10 @@ interface RecommendationCardData {
   title: string;
   imageUrl?: string;
   sourceTitle: string;
+  sourceImageUrl?: string;
   description: string;
-  sourceId?: number;
+  sourceId: number;
+  sourceKind: Kind;
 }
 
 function fromCommunity(rows: CommunityRecommendation[]): RecommendationCardData[] {
@@ -33,9 +36,54 @@ function fromCommunity(rows: CommunityRecommendation[]): RecommendationCardData[
     title: item.title,
     imageUrl: item.imageUrl,
     sourceTitle: item.sourceTitle,
+    sourceImageUrl: item.sourceImageUrl,
     description: item.description,
     sourceId: item.sourceId,
+    sourceKind: item.sourceKind,
   }));
+}
+
+function RecommendationPosterCard({
+  label,
+  imageUrl,
+  title,
+  onPress,
+}: {
+  label: string;
+  imageUrl?: string;
+  title: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Ripple
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${title}`}
+      onPress={onPress}
+      style={[styles.posterCard, { backgroundColor: theme.brush.appBars }]}>
+      <RemoteImage uri={imageUrl} style={StyleSheet.absoluteFill} />
+      <LinearGradient
+        pointerEvents="none"
+        colors={['transparent', 'rgba(0,0,0,0.88)']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={styles.posterGradient}
+      />
+      <View style={styles.posterLabel}>
+        <AppText size={theme.fontSize.tiny} weight="medium" color="#fff" numberOfLines={1}>
+          {label}
+        </AppText>
+      </View>
+      <AppText
+        size={theme.fontSize.small}
+        weight="medium"
+        color="#fff"
+        numberOfLines={2}
+        style={styles.posterTitle}>
+        {title}
+      </AppText>
+    </Ripple>
+  );
 }
 
 export function RecommendationsScreen() {
@@ -107,26 +155,48 @@ export function RecommendationsScreen() {
           data={items}
           keyExtractor={(item, index) => `${item.kind}-${item.id}-${index}`}
           contentContainerStyle={items.length ? styles.list : styles.flex}
-          renderItem={({ item, index }) => (
-            <Ripple
-              onPress={() => router.push(`/details?kind=${item.kind}&id=${item.id}&title=${encodeURIComponent(item.title)}`)}
-              style={[styles.card, { backgroundColor: index % 2 === 0 ? theme.brush.rowAlternate1 : theme.brush.rowAlternate2, borderLeftColor: theme.accentColor }]}>
-              <RemoteImage uri={item.imageUrl} style={styles.poster} />
-              <View style={styles.cardText}>
-                <AppText size={theme.fontSize.medium} weight="medium" color={theme.brush.text} numberOfLines={2}>
-                  {item.title}
-                </AppText>
-                <AppText size={theme.fontSize.small} color={theme.accentDark} numberOfLines={1}>
-                  If you liked {item.sourceTitle}
-                </AppText>
+          renderItem={({ item, index }) => {
+            const cardBackground = index % 2 === 0 ? theme.brush.rowAlternate1 : theme.brush.rowAlternate2;
+            const openDetails = (id: number, mediaKind: Kind, title: string) =>
+              router.push({
+                pathname: '/details',
+                params: { kind: mediaKind, id: String(id), title },
+              });
+
+            return (
+              <View
+                style={[
+                  styles.recommendationCard,
+                  {
+                    backgroundColor: cardBackground,
+                    borderColor: theme.brush.detailsGeneralBorder,
+                  },
+                ]}>
+                <View style={styles.comparisonRow}>
+                  <RecommendationPosterCard
+                    label="IF YOU LIKE"
+                    imageUrl={item.sourceImageUrl}
+                    title={item.sourceTitle}
+                    onPress={() => openDetails(item.sourceId, item.sourceKind, item.sourceTitle)}
+                  />
+                  <AppText size={theme.fontSize.medium} weight="medium" color={theme.accentColor} style={styles.arrow}>
+                    →
+                  </AppText>
+                  <RecommendationPosterCard
+                    label="YOU MIGHT LIKE"
+                    imageUrl={item.imageUrl}
+                    title={item.title}
+                    onPress={() => openDetails(item.id, item.kind, item.title)}
+                  />
+                </View>
                 {item.description ? (
-                  <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle} numberOfLines={3}>
+                  <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
                     {item.description}
                   </AppText>
                 ) : null}
               </View>
-            </Ripple>
-          )}
+            );
+          }}
         />
       )}
       <LoadingOverlay visible={loading || refreshing} />
@@ -138,7 +208,19 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flexGrow: 1 },
   list: { padding: 8, paddingBottom: 24 },
-  card: { flexDirection: 'row', padding: 10, marginBottom: 8, borderLeftWidth: 3, minHeight: 128, gap: 10 },
-  poster: { width: 82, height: 108, backgroundColor: 'rgba(0,0,0,0.12)' },
-  cardText: { flex: 1, justifyContent: 'center', gap: 7 },
+  recommendationCard: { padding: 10, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, gap: 10 },
+  comparisonRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  arrow: { width: 20, textAlign: 'center' },
+  posterCard: { flex: 1, height: 174, borderRadius: 6, overflow: 'hidden' },
+  posterGradient: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 78 },
+  posterLabel: { position: 'absolute', top: 6, left: 6, maxWidth: '90%', paddingHorizontal: 5, paddingVertical: 3, borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.64)' },
+  posterTitle: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 6,
+    textShadowColor: 'rgba(0,0,0,0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
 });

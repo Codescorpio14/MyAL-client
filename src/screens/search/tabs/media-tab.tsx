@@ -14,7 +14,7 @@ import { Ripple } from '@/components/ui/ripple';
 import { card, underline } from '@/components/ui/shapes';
 import { useTheme } from '@/theme/theme-context';
 
-import { JikanSearchItem } from '../search-api';
+import { JikanSearchItem } from '@/api/mal-search';
 import { FirstSearchState, NoResultsState } from '../states';
 import { useLibraryEntries } from '../use-library-entries';
 

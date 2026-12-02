@@ -1,4 +1,5 @@
 import { Redirect, router, Tabs } from "expo-router";
+import { StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/api/auth";
@@ -17,26 +18,25 @@ export default function MainLayout() {
       initialRouteName="anime"
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false,
+        tabBarShowLabel: true,
         tabBarActiveTintColor: theme.accentColor,
         tabBarInactiveTintColor: theme.brush.settingsSubtitle,
         tabBarStyle: {
           height: 60 + insets.bottom,
-          marginHorizontal: 14,
-          marginBottom: Math.max(insets.bottom, 8) + 8,
+          marginHorizontal: 0,
+          marginBottom: 0,
           paddingTop: 4,
           paddingBottom: Math.max(insets.bottom, 4),
-          borderRadius: 28,
-          borderTopWidth: 0,
-          backgroundColor: theme.brush.hamburgerInnerBackground,
-          elevation: 10,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 5 },
-          shadowOpacity: 0.18,
-          shadowRadius: 12,
+          borderRadius: 0,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: theme.brush.appBars,
+          backgroundColor: theme.brush.appBars,
+          elevation: 0,
+          shadowOpacity: 0,
         },
         tabBarItemStyle: { justifyContent: "center", paddingVertical: 0 },
-        tabBarIconStyle: { marginTop: 0, marginBottom: 0 },
+        tabBarIconStyle: { marginTop: 2, marginBottom: 0 },
+        tabBarLabelStyle: { fontSize: 11, marginBottom: 2 },
       }}
     >
       <Tabs.Screen
@@ -44,7 +44,7 @@ export default function MainLayout() {
         options={{
           title: "Anime",
           tabBarIcon: ({ color }) => (
-            <AppIcon name="list" size={28} color={color.toString()} />
+            <AppIcon name="image_alt" size={28} color={color.toString()} />
           ),
         }}
       />
@@ -78,9 +78,9 @@ export default function MainLayout() {
       <Tabs.Screen
         name="(stack)"
         options={{
-          title: "Others",
+          title: "More",
           tabBarIcon: ({ color }) => (
-            <AppIcon name="more" size={28} color={color.toString()} />
+            <AppIcon name="hamburger" size={28} color={color.toString()} />
           ),
         }}
         listeners={{

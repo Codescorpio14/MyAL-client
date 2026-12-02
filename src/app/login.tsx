@@ -163,12 +163,6 @@ export default function LoginScreen() {
         { backgroundColor: theme.brush.deepBackground, paddingTop: insets.top },
       ]}
     >
-      <Image
-        source={require("../../assets/login/login_bg.png")}
-        style={StyleSheet.absoluteFill}
-        resizeMode="cover"
-      />
-
       {!webVisible ? (
         <ScrollView
           style={styles.content}

@@ -602,7 +602,9 @@ export interface CommunityRecommendation {
   imageUrl?: string;
   kind: 'anime' | 'manga';
   sourceId: number;
+  sourceKind: 'anime' | 'manga';
   sourceTitle: string;
+  sourceImageUrl?: string;
   description: string;
 }
 
@@ -727,24 +729,31 @@ export async function fetchCommunityRecommendations(
         const sourceTitle = attrOf(links[0], 'title') || textOf(links[0]);
         if (!suggestedTitle || !sourceTitle) continue;
         const targetId = Number(targetMatch[2]);
-        const targetImageLink = (block.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? []).find((anchor) =>
-          new RegExp(`/${kind}/${targetId}(?:/|\\?|$)`, 'i').test(attrOf(anchor, 'href') ?? '') &&
-          /<img\b/i.test(anchor)
-        );
-        const targetImage = /<img\b[^>]*>/i.exec(targetImageLink ?? '')?.[0];
-        const srcsetImage = attrOf(targetImage, 'data-srcset')?.split(',').at(-1)?.trim().split(/\s+/)[0];
-        const imageUrl = cleanImageUrl(
-          srcsetImage ??
-            attrOf(targetImage, 'data-src') ??
-            attrOf(targetImage, 'src')
-        );
+        const sourceId = Number(sourceMatch[2]);
+        const sourceKind = sourceMatch[1] === 'manga' ? 'manga' : 'anime';
+        const recommendationImage = (entryKind: string, entryId: number) => {
+          const imageLink = (block.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? []).find((anchor) =>
+            new RegExp(`/${entryKind}/${entryId}(?:/|\\?|$)`, 'i').test(attrOf(anchor, 'href') ?? '') &&
+            /<img\b/i.test(anchor)
+          );
+          const image = /<img\b[^>]*>/i.exec(imageLink ?? '')?.[0];
+          const srcsetImage = (attrOf(image, 'data-srcset') ?? attrOf(image, 'srcset'))
+            ?.split(',')
+            .at(-1)
+            ?.trim()
+            .split(/\s+/)[0];
+          const imageUrl = cleanImageUrl(srcsetImage ?? attrOf(image, 'data-src') ?? attrOf(image, 'src'));
+          return imageUrl?.startsWith('//') ? `https:${imageUrl}` : imageUrl;
+        };
         output.push({
           id: targetId,
           title: suggestedTitle,
-          imageUrl: imageUrl?.startsWith('//') ? `https:${imageUrl}` : imageUrl,
+          imageUrl: recommendationImage(kind, targetId),
           kind,
-          sourceId: Number(sourceMatch[2]),
+          sourceId,
+          sourceKind,
           sourceTitle,
+          sourceImageUrl: recommendationImage(sourceKind, sourceId),
           description: textOf(descriptionBlock),
         });
       }

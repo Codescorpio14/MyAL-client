@@ -14,7 +14,7 @@ import {
   EverywhereItem,
   sanitizeDate,
   searchEverywhere,
-} from '../search-api';
+} from '@/api/mal-search';
 import { FirstSearchState, NoResultsState } from '../states';
 
 /**

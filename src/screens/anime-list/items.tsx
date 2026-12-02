@@ -6,8 +6,9 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
-import { statusToShortString, statusToString } from '@/api/status';
+import { statusToString } from '@/api/status';
 import { availableEpisodeCount } from '@/api/tenrai';
 import { LibraryItem } from '@/api/types';
 import { AppIcon, IconName } from '@/components/ui/app-icons';
@@ -16,7 +17,7 @@ import { AccentPillButton, IncDecButtons, UnderlineButton } from '@/components/u
 import { FlyoutRect } from '@/components/ui/flyout';
 import { RemoteImage } from '@/components/ui/remote-image';
 import { Ripple } from '@/components/ui/ripple';
-import { railsBoth, outlineBox } from '@/components/ui/shapes';
+import { outlineBox } from '@/components/ui/shapes';
 import { useSettings } from '@/store/settings';
 import { SEMANTIC } from '@/theme/tokens';
 import { useTheme } from '@/theme/theme-context';
@@ -183,24 +184,6 @@ function BoxedIcon({ name, size = 35, glyph = 24 }: { name: IconName; size?: num
   );
 }
 
-function PriorityRibbon({ priority }: { priority?: number }) {
-  if (!priority || priority <= 0) return null;
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        left: -15,
-        top: -15,
-        width: 30,
-        height: 30,
-        backgroundColor: SEMANTIC.onHold,
-        transform: [{ rotate: '-45deg' }],
-      }}
-    />
-  );
-}
-
 function EpisodeCount({ item }: { item: LibraryItem }) {
   const theme = useTheme();
   const [fetchedCount, setFetchedCount] = React.useState<{ id: number; count: number | null } | null>(null);
@@ -273,7 +256,6 @@ export function ListRow({ item, actions }: { item: LibraryItem; actions: ItemAct
                 <BoxedIcon name="add" size={35} glyph={24} />
               </Ripple>
             ) : null}
-            {settings.showPriorities ? <PriorityRibbon priority={item.priority} /> : null}
           </View>
 
           {/* Right section */}
@@ -365,6 +347,24 @@ function statusIntOf(item: LibraryItem): number {
   }
 }
 
+function gridStatusLetter(item: LibraryItem): string {
+  switch (item.myStatus) {
+    case 'watching':
+      return item.kind === 'manga' ? 'R' : 'C';
+    case 'completed':
+      return 'F';
+    case 'on_hold':
+      return 'H';
+    case 'dropped':
+      return 'D';
+    case 'plan_to_watch':
+    case 'plan_to_read':
+      return 'P';
+    default:
+      return '';
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Grid cell — AnimeGridItem.xml                                       */
 /* ------------------------------------------------------------------ */
@@ -389,55 +389,60 @@ export function GridCell({
       onPress={() => actions.onOpen(item)}
       onLongPress={(e) => actions.onMore(item, longPressRect(e))}
       style={{ width, padding: 2 }}>
-      <View style={{ backgroundColor: theme.brush.deepBackground, elevation: 2, width: width - 4 }}>
-        {/* Clean poster: keep list metadata outside the image. */}
-        <View style={[styles.gridUpper, { backgroundColor: theme.brush.appBars }]}>
+      <View style={[styles.gridCard, { backgroundColor: theme.brush.animeItemBackground, width: width - 4 }]}>
+        <View style={[styles.gridPoster, { backgroundColor: theme.brush.appBars }]}>
           <RemoteImage uri={item.imageUrl} style={StyleSheet.absoluteFill} />
-          <EpisodeCount item={item} />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['transparent', 'rgba(0,0,0,0.88)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.gridTitleGradient}
+          />
 
           {inList ? (
-            <View style={[styles.gridStatus, { backgroundColor: SEMANTIC.opaqueTextView }]}>
-              <AppText size={theme.fontSize.small} weight="medium" color="#fff">
-                {statusToShortString(statusIntOf(item), item.kind, item.isRewatching)}
-              </AppText>
-              <Ripple onPress={() => actions.onWatchedDialog(item)} style={styles.gridProgress}>
-                <AppText
-                  size={theme.fontSize.small}
-                  color="#fff"
-                  style={{ borderBottomWidth: 1, borderBottomColor: theme.accentColor }}>
-                  {progressShort(item)}
+            <View style={[styles.gridStatus, { backgroundColor: 'rgba(0,0,0,0.58)' }]}>
+              <View style={styles.gridProgressLine}>
+                <AppText size={theme.fontSize.tiny} weight="medium" color="#fff">
+                  {gridStatusLetter(item)}
                 </AppText>
-              </Ripple>
-              <AppText size={theme.fontSize.small} italic color="#fff">
-                {item.myScore ?? 0}/10
-              </AppText>
+                <Ripple
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit watched progress"
+                  onPress={() => actions.onWatchedDialog(item)}
+                  style={styles.gridProgress}>
+                  <AppText size={theme.fontSize.tiny} weight="medium" color="#fff">
+                    {progressShort(item)}
+                  </AppText>
+                </Ripple>
+              </View>
+              <View style={styles.gridRating}>
+                <AppIcon name="favourite" size={11} color="#FFD54F" />
+                <AppText size={theme.fontSize.tiny} color="#fff">
+                  {item.myScore ?? 0}/10
+                </AppText>
+              </View>
             </View>
-          ) : allowAdd ? (
+          ) : null}
+
+          {!inList && allowAdd ? (
             <Ripple onPress={() => actions.onAdd(item)} style={styles.gridAddBtn}>
               <BoxedIcon name="add" size={35} glyph={24} />
             </Ripple>
           ) : null}
-        </View>
 
-        {/* Accent divider */}
-        <View style={{ height: 1, backgroundColor: theme.accentColor }} />
-
-        {/* Lower section — title + more (55dp, 2dp accent rails) */}
-        <View style={{ backgroundColor: theme.brush.animeItemBackground }}>
-          <View style={[styles.gridLower, railsBoth(theme.accentColor, 2)]}>
-            <AppText
-              numberOfLines={2}
-              size={theme.fontSize.medium}
-              style={{ flex: 1, margin: 5 }}>
-              {settings.preferEnglishTitles ? item.altTitle || item.title : item.title}
-            </AppText>
-            <Ripple
-              borderless
-              onPress={(e) => actions.onMore(item, longPressRect(e))}
-              style={{ width: 34, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
-              <AppIcon name="more_vertical" size={24} color={theme.brush.text} />
-            </Ripple>
-          </View>
+          <AppText
+            numberOfLines={2}
+            size={theme.fontSize.small}
+            weight="medium"
+            color="#fff"
+            style={[
+              styles.gridTitle,
+              { right: !inList && allowAdd ? 42 : 6 },
+            ]}
+          >
+            {settings.preferEnglishTitles ? item.altTitle || item.title : item.title}
+          </AppText>
         </View>
       </View>
     </Ripple>
@@ -563,20 +568,43 @@ const styles = StyleSheet.create({
   listBottomRight: { position: 'absolute', right: 5, bottom: 6, alignItems: 'flex-end' },
   listIncDec: { position: 'absolute', left: 5, bottom: 6 },
 
-  gridUpper: { height: 174 },
+  gridCard: { elevation: 3, borderRadius: 6, overflow: 'hidden' },
+  gridPoster: { height: 174, overflow: 'hidden' },
+  gridTitleGradient: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 68,
+  },
+  gridTitle: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
+    textShadowColor: 'rgba(0,0,0,0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  gridProgressLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  gridRating: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   gridStatus: {
     position: 'absolute',
-    top: 0,
-    right: 0,
-    minWidth: 44,
-    alignItems: 'center',
-    paddingHorizontal: 5,
-    paddingVertical: 4,
-    gap: 2,
+    top: 6,
+    right: 6,
+    minWidth: 48,
+    alignItems: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 11,
+    gap: 1,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
   },
   gridProgress: { paddingVertical: 1 },
   gridAddBtn: { position: 'absolute', right: 0, bottom: 0, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  gridLower: { height: 55, flexDirection: 'row', alignItems: 'center', paddingRight: 2 },
 
   compactSection: { height: 45, flexDirection: 'row', alignItems: 'center', padding: 5 },
   compactMeta: { width: 35, alignItems: 'center' },

@@ -6,8 +6,6 @@
   Robust MyAnimeList client application interfacing with the official MAL API, available on Android.
 </p>
 
-> This is a full rebuilt of the app using modern stack React Native and Expo [original MALClient by Drutol](https://github.com/Drutol/MALClient).
-
 MyAl-Client is an **open-source project**, and contributions are welcome and
 greatly appreciated. The app is still in beta and has unfinished features, so
 help with bug fixes, testing, documentation, accessibility, and completing

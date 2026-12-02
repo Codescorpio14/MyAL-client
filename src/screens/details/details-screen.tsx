@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,7 +37,7 @@ import {
   fetchThemes,
   StaffGroup,
   ThemeList,
-} from './details-api';
+} from '@/api/tenrai-details';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -172,6 +172,7 @@ function asString(v: unknown): string | undefined {
 /* ------------------------------------------------------------------ */
 
 type DialogKind = 'status' | 'score' | 'progress' | 'volumes' | 'dates' | null;
+type DetailsRoute = '/anime/details' | '/manga/details' | '/details';
 
 /** `?kind=anime|manga&id=…&title=…` (`AnimeDetailsPageNavigationArgs`). */
 export function DetailsScreen() {
@@ -186,6 +187,13 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const openDrawer = useOpenDrawer();
+  const pathname = usePathname();
+  const detailsPath: DetailsRoute =
+    pathname === '/anime' || pathname.startsWith('/anime/')
+      ? '/anime/details'
+      : pathname === '/manga' || pathname.startsWith('/manga/')
+        ? '/manga/details'
+        : '/details';
   const isAnime = kind === 'anime';
 
   /* ------------------------- details state ------------------------ */
@@ -517,6 +525,7 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
                 recommendations={recoms}
                 details={details}
                 kind={kind}
+                detailsPath={detailsPath}
                 relationError={sectionErrors.related}
                 recommendationError={sectionErrors.recoms}
               />
@@ -963,6 +972,7 @@ function RelatedTab({
   recommendations: recommendationRows,
   details,
   kind,
+  detailsPath,
   relationError,
   recommendationError,
 }: {
@@ -970,6 +980,7 @@ function RelatedTab({
   recommendations: Record<string, unknown>[] | null;
   details: MalDetails;
   kind: ListKind;
+  detailsPath: DetailsRoute;
   relationError?: string;
   recommendationError?: string;
 }) {
@@ -1030,7 +1041,12 @@ function RelatedTab({
             <Ripple
               key={`recommendation-${entry.id}`}
               style={styles.recommendationCard}
-              onPress={() => router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.title)}`)}
+              onPress={() =>
+                router.push({
+                  pathname: detailsPath,
+                  params: { kind: entry.kind, id: String(entry.id), title: entry.title },
+                })
+              }
             >
               <RemoteImage uri={entry.image} style={styles.recommendationImage} />
               <AppText size={theme.fontSize.small} color={theme.brush.text} numberOfLines={2}>
@@ -1068,7 +1084,10 @@ function RelatedTab({
               },
             ]}
             onPress={() =>
-              router.push(`/details?kind=${entry.kind}&id=${entry.id}&title=${encodeURIComponent(entry.title)}`)
+              router.push({
+                pathname: detailsPath,
+                params: { kind: entry.kind, id: String(entry.id), title: entry.title },
+              })
             }>
             <RemoteImage uri={entry.image} style={styles.relatedImage} />
             <View style={styles.relatedText}>

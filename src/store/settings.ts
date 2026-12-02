@@ -8,7 +8,7 @@ import { AccentName } from '@/theme/tokens';
  * Keys are stored flat in AsyncStorage under `settings:{key}`.
  */
 export interface AppSettings {
-  /** `Settings.AccentColour` — one of 8 accents, default orange. */
+  /** `Settings.AccentColour` — one of 11 accents, default blue. */
   accent: AccentName;
   /** Light/dark theme (the original switches via `Activity.SetTheme`). */
   themeMode: 'light' | 'dark';
@@ -25,8 +25,6 @@ export interface AppSettings {
   pullToRefreshEnabled: boolean;
   /** `Settings.PreferEnglishTitles` */
   preferEnglishTitles: boolean;
-  /** `Settings.ShowPriorities` */
-  showPriorities: boolean;
   /** `Settings.EnableCache` */
   cacheEnabled: boolean;
   calendarIncludeWatching: boolean;
@@ -37,7 +35,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  accent: 'orange',
+  accent: 'blue',
   themeMode: 'light',
   defaultMenuTab: 'anime',
   hideMangaSection: false,
@@ -45,7 +43,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   listAnimationsEnabled: true,
   pullToRefreshEnabled: true,
   preferEnglishTitles: false,
-  showPriorities: true,
   cacheEnabled: true,
   calendarIncludeWatching: true,
   calendarIncludePlanned: true,

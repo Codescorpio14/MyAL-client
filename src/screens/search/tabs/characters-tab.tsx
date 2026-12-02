@@ -9,7 +9,7 @@ import { RemoteImage } from '@/components/ui/remote-image';
 import { Ripple } from '@/components/ui/ripple';
 import { useTheme } from '@/theme/theme-context';
 
-import { CharacterSearchItem, searchCharacters } from '../search-api';
+import { CharacterSearchItem, searchCharacters } from '@/api/mal-search';
 import { FirstSearchState, NoResultsState } from '../states';
 
 /**

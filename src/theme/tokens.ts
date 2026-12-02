@@ -8,7 +8,18 @@
  * Every alpha color below has already been converted.
  */
 
-export type AccentName = 'orange' | 'purple' | 'blue' | 'lime' | 'pink' | 'cyan' | 'red' | 'skyblue';
+export type AccentName =
+  | 'orange'
+  | 'purple'
+  | 'blue'
+  | 'lime'
+  | 'pink'
+  | 'cyan'
+  | 'red'
+  | 'skyblue'
+  | 'teal'
+  | 'indigo'
+  | 'amber';
 
 export interface AccentPalette {
   key: AccentName;
@@ -118,6 +129,39 @@ export const ACCENTS: AccentPalette[] = [
     bubbleDark: ['#006ECC', '#004E8F'],
     bubbleLight: ['#6CD2FF', '#28BDFF'],
   },
+  {
+    key: 'teal',
+    label: 'Teal',
+    base: '#009688',
+    dark: '#00695C',
+    light: '#26A69A',
+    opaque: '#0096887F',
+    contrast: '#FFFFFF',
+    bubbleDark: ['#00574B', '#00463D'],
+    bubbleLight: ['#80CBC4', '#4DB6AC'],
+  },
+  {
+    key: 'indigo',
+    label: 'Indigo',
+    base: '#3F51B5',
+    dark: '#303F9F',
+    light: '#5C6BC0',
+    opaque: '#3F51B57F',
+    contrast: '#FFFFFF',
+    bubbleDark: ['#283593', '#1A237E'],
+    bubbleLight: ['#9FA8DA', '#7986CB'],
+  },
+  {
+    key: 'amber',
+    label: 'Amber',
+    base: '#FFC107',
+    dark: '#FFA000',
+    light: '#FFD54F',
+    opaque: '#FFC1077F',
+    contrast: '#3E2723',
+    bubbleDark: ['#795548', '#5D4037'],
+    bubbleLight: ['#FFE082', '#FFD54F'],
+  },
 ];
 
 export const ACCENT_BY_KEY: Record<AccentName, AccentPalette> = ACCENTS.reduce(
@@ -200,35 +244,35 @@ const LIGHT: Omit<Brushes, 'appBarUpper'> = {
 const DARK: Omit<Brushes, 'appBarUpper'> = {
   text: '#FFFFFF',
   textInverted: '#000000',
-  deepBackground: '#0D0D0D',
-  appBars: '#151515',
+  deepBackground: '#1B1E21',
+  appBars: '#292D31',
   appBarText: '#FFFFFF',
-  pivotHeaderBackground: '#202020',
-  pivotInnerHeaderBarBackground: '#252525',
-  hamburgerBackground: '#1A1A1A',
-  hamburgerInnerBackground: '#000000',
-  animeItemBackground: '#2A2C2A',
-  animeItemInnerBackground: '#212121',
-  loading: '#2A2C2ABD',
-  loadingNonTransparent: '#2A2C2A7F',
-  loadingNonOpaque: '#0A0A0A',
-  rowAlternate1: '#2A2C2AAA',
-  rowAlternate2: '#111111',
-  rowAlternate2Lighter: '#111111',
-  detailsGeneralBorder: '#151515',
-  detailsBackground: '#0D0D0D',
-  detailsUpperBackground: '#1A1A1A',
-  detailsRelatedBackground: '#1E1E1E',
-  detailsMoreButton: '#404040',
-  newsBackground: '#2F2F2FBD',
+  pivotHeaderBackground: '#34393E',
+  pivotInnerHeaderBarBackground: '#30353A',
+  hamburgerBackground: '#262A2E',
+  hamburgerInnerBackground: '#2E3338',
+  animeItemBackground: '#34393E',
+  animeItemInnerBackground: '#2A2F34',
+  loading: '#34393EBD',
+  loadingNonTransparent: '#34393E7F',
+  loadingNonOpaque: '#1E2226',
+  rowAlternate1: '#34393EAA',
+  rowAlternate2: '#25292D',
+  rowAlternate2Lighter: '#292E32',
+  detailsGeneralBorder: '#3A4045',
+  detailsBackground: '#1B1E21',
+  detailsUpperBackground: '#262B30',
+  detailsRelatedBackground: '#2B3035',
+  detailsMoreButton: '#464C52',
+  newsBackground: '#3A3F44BD',
   settingsSubtitle: '#D3D3D3',
-  favouriteStarBackground: '#000000BD',
+  favouriteStarBackground: '#262A2EBD',
   noSearchResults: '#B9B9B9',
-  mediaElementShadow: '#000000E5',
-  forumPinnedBoard: '#1515157F',
+  mediaElementShadow: '#101214E5',
+  forumPinnedBoard: '#292D317F',
   buttonPressed: '#E0E0E050',
-  flyoutBackground: '#2B2B2B',
-  selectedDialogItem: '#1D1D1D',
+  flyoutBackground: '#353A3F',
+  selectedDialogItem: '#2A2F34',
 };
 
 export function buildBrushes(mode: 'light' | 'dark', accent: AccentPalette): Brushes {

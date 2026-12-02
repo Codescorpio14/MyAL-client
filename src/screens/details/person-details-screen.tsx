@@ -8,7 +8,7 @@ import { AppText } from '@/components/ui/app-text';
 import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
 import { RemoteImage } from '@/components/ui/remote-image';
 import { Ripple } from '@/components/ui/ripple';
-import { ScrappedPerson, fetchPersonDetails } from '@/screens/details/scrapped-details-api';
+import { ScrappedPerson, fetchPersonDetails } from '@/api/mal-details-scrape';
 import { useTheme } from '@/theme/theme-context';
 
 export function PersonDetailsScreen() {
