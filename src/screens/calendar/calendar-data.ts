@@ -6,13 +6,14 @@ import { AppSettings, getSettings } from '@/store/settings';
  * Calendar data plumbing — port of `CalendarPageViewModel.Init`
  * (MALClient.XShared/ViewModels/Main/CalendarPageViewModel.cs).
  *
- * The original builds its week from the user's own list
+ * By default this builds its week from the user's own list
  * (`AllLoadedAuthAnimeItems`: TV entries that are Watching or Plan to watch,
  * capped at 40, watching first) intersected with a private airing feed
  * (`AiringInfoProvider` → `https://mylovelyvps.xyz/malclient/airing.json`), which
  * supplies the airing day. That feed is not part of this port, so the broadcast
  * day/time MAL reports for the current season (`fetchSeasonal` → `broadcast`,
- * exposed as `airDay`/`airTime`) takes its place.
+ * exposed as `airDay`/`airTime`) takes its place. The all-airing preference uses
+ * every currently scheduled TV anime from the same seasonal feed.
  */
 
 /** `Utilities.DayToString(DayOfWeek, true)` — exact 3-letter tab headers. */
@@ -173,26 +174,28 @@ export async function buildCalendar(
   force = false,
   preferences: Pick<
     AppSettings,
-    'calendarIncludeWatching' | 'calendarIncludePlanned' | 'calendarMondayFirst'
+    | 'calendarIncludeWatching'
+    | 'calendarIncludePlanned'
+    | 'calendarIncludeAllAiring'
+    | 'calendarMondayFirst'
   > = getSettings()
 ): Promise<CalendarModel> {
   const [seasonal, library] = await Promise.all([
     loadList({ workMode: 'SeasonalAnime', kind: 'anime', force }),
     loadList({ workMode: 'Anime', kind: 'anime', force }),
   ]);
-  const airing = seasonal.filter((item) => typeof item.airDay === 'number' && item.airDay >= 0 && item.airDay <= 6);
+  const airing = seasonal.filter(
+    (item) =>
+      item.mediaType === 'tv' &&
+      typeof item.airDay === 'number' &&
+      item.airDay >= 0 &&
+      item.airDay <= 6
+  );
   const personalIds = new Set(library.filter((item) => matchesOriginalFilter(item, preferences)).map((item) => item.id));
-  const personal = airing
-    .filter((item) => personalIds.has(item.id))
-    .map((scheduleItem) => {
-      const ownItem = library.find((item) => item.id === scheduleItem.id);
-      return ownItem
-        ? { ...scheduleItem, ...ownItem, airDay: scheduleItem.airDay, airTime: scheduleItem.airTime }
-        : scheduleItem;
-    });
-  const source = preferences.calendarIncludeWatching || preferences.calendarIncludePlanned
-    ? limitToForty(personal.length > 0 ? personal : airing)
-    : [];
+  const selected = preferences.calendarIncludeAllAiring
+    ? airing
+    : airing.filter((item) => personalIds.has(item.id));
+  const source = preferences.calendarIncludeAllAiring ? selected : limitToForty(selected);
 
   const days: CalendarDay[] = DAY_SHORT.map((short, index) => ({
     key: `d${index}`,

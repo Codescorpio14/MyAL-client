@@ -3,10 +3,12 @@ import type { JSX } from 'react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { useAuth } from '@/api/auth';
 import { AppBar } from '@/components/shell/app-bar';
 import { useOpenDrawer } from '@/components/shell/use-open-drawer';
 import { AppText } from '@/components/ui/app-text';
 import { EmptyState, LoadingOverlay } from '@/components/ui/overlays';
+import { Ripple } from '@/components/ui/ripple';
 import { TabDef, TabStrip } from '@/components/ui/tab-strip';
 import {
   buildCalendar,
@@ -15,7 +17,7 @@ import {
   todayTabKey,
 } from '@/screens/calendar/calendar-data';
 import { CalendarGridItem } from '@/screens/calendar/calendar-item';
-import { useSettings } from '@/store/settings';
+import { setSetting, useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/theme-context';
 
 /**
@@ -31,6 +33,7 @@ import { useTheme } from '@/theme/theme-context';
  *    (`CalendarPageProgressBarGrid` in `CalendarPage.xml`).
  */
 export function CalendarScreen(): JSX.Element {
+  const auth = useAuth();
   const theme = useTheme();
   const settings = useSettings();
   const openDrawer = useOpenDrawer();
@@ -46,10 +49,12 @@ export function CalendarScreen(): JSX.Element {
   const preferences = useMemo(() => ({
     calendarIncludeWatching: settings.calendarIncludeWatching,
     calendarIncludePlanned: settings.calendarIncludePlanned,
+    calendarIncludeAllAiring: settings.calendarIncludeAllAiring,
     calendarMondayFirst: settings.calendarMondayFirst,
   }), [
     settings.calendarIncludeWatching,
     settings.calendarIncludePlanned,
+    settings.calendarIncludeAllAiring,
     settings.calendarMondayFirst,
   ]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -134,8 +139,35 @@ export function CalendarScreen(): JSX.Element {
   return (
     <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
       <AppBar
-        title="Calendar"
+        title={auth.username ? `${auth.username}'s Calendar` : 'Calendar'}
         onMenuPress={openDrawer}
+        right={
+          <Ripple
+            accessibilityRole="button"
+            accessibilityLabel="Include all airing anime"
+            accessibilityState={{ selected: settings.calendarIncludeAllAiring }}
+            onPress={() =>
+              setSetting('calendarIncludeAllAiring', !settings.calendarIncludeAllAiring)
+            }
+            style={[
+              styles.allAiringButton,
+              {
+                backgroundColor: settings.calendarIncludeAllAiring
+                  ? theme.accentColor
+                  : 'transparent',
+                borderColor: theme.semantic.textAccentContrast,
+              },
+            ]}
+          >
+            <AppText
+              size={theme.fontSize.small}
+              color={theme.semantic.textAccentContrast}
+              weight="medium"
+            >
+              All Airing
+            </AppText>
+          </Ripple>
+        }
       />
 
       {model ? (
@@ -188,6 +220,15 @@ export function CalendarScreen(): JSX.Element {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  allAiringButton: {
+    height: 32,
+    marginRight: 8,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 16,
+  },
   content: { flex: 1 },
   flex: { flex: 1 },
   scrollContent: { paddingBottom: 16 },

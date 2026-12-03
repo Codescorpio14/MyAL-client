@@ -12,6 +12,10 @@ export interface AppSettings {
   accent: AccentName;
   /** Light/dark theme (the original switches via `Activity.SetTheme`). */
   themeMode: 'light' | 'dark';
+  roundedAnimeCards: boolean;
+  cardShowProgressDetails: boolean;
+  cardShowEpisodeCount: boolean;
+  cardShowAiringInfo: boolean;
   /** `Settings.DefaultMenuTab` — which list opens first. */
   defaultMenuTab: 'anime' | 'manga';
   /** `Settings.HamburgerHideMangaSection` */
@@ -30,6 +34,7 @@ export interface AppSettings {
   autoCheckForUpdates: boolean;
   calendarIncludeWatching: boolean;
   calendarIncludePlanned: boolean;
+  calendarIncludeAllAiring: boolean;
   calendarMondayFirst: boolean;
   calendarStartOnToday: boolean;
   calendarRemoveEmptyDays: boolean;
@@ -38,6 +43,10 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   accent: 'blue',
   themeMode: 'light',
+  roundedAnimeCards: true,
+  cardShowProgressDetails: true,
+  cardShowEpisodeCount: true,
+  cardShowAiringInfo: true,
   defaultMenuTab: 'anime',
   hideMangaSection: false,
   listSortAscending: false,
@@ -48,6 +57,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoCheckForUpdates: true,
   calendarIncludeWatching: true,
   calendarIncludePlanned: true,
+  calendarIncludeAllAiring: false,
   calendarMondayFirst: false,
   calendarStartOnToday: false,
   calendarRemoveEmptyDays: true,

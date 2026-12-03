@@ -1,15 +1,28 @@
-import { Redirect, router, Tabs } from "expo-router";
+import { Redirect, router, Tabs, usePathname } from "expo-router";
+import { useEffect, useRef } from "react";
 import { StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/api/auth";
 import { AppIcon } from "@/components/ui/app-icons";
+import { useSettings } from "@/store/settings";
 import { useTheme } from "@/theme/theme-context";
 
 export default function MainLayout() {
   const theme = useTheme();
   const auth = useAuth();
+  const settings = useSettings();
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const initialRouteHandled = useRef(false);
+
+  useEffect(() => {
+    if (!auth.authenticated || initialRouteHandled.current) return;
+    initialRouteHandled.current = true;
+    if (pathname === "/") {
+      router.replace(settings.defaultMenuTab === "manga" ? "/manga" : "/anime");
+    }
+  }, [auth.authenticated, pathname, settings.defaultMenuTab]);
 
   if (!auth.authenticated) return <Redirect href="/login" />;
 

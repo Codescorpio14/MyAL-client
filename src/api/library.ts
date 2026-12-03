@@ -38,6 +38,8 @@ export function currentSeason(): { year: number; season: 'winter' | 'spring' | '
 export interface ListQuery {
   workMode: WorkMode;
   kind: ListKind;
+  /** Fetch a public user's list instead of the signed-in user's list. */
+  username?: string;
   /** Status filter index used by the right drawer (null = all). */
   statusFilter?: StatusKey | null;
   topAnimeType?: TopAnimeType;
@@ -58,7 +60,7 @@ async function isOnline(): Promise<boolean> {
 /** Loads (cache-first) the items for a work mode. */
 export async function loadList(query: ListQuery): Promise<LibraryItem[]> {
   const online = await isOnline();
-  const user = getAuth().username || 'me';
+  const user = query.username?.trim() || getAuth().username || 'me';
 
   switch (query.workMode) {
     case 'Anime':
@@ -66,7 +68,7 @@ export async function loadList(query: ListQuery): Promise<LibraryItem[]> {
       const kind = query.workMode === 'Anime' ? 'anime' : 'manga';
       return cachedQuery(
         'api',
-        `library_${kind}_${user}`,
+        `library_${kind}_${user.toLowerCase()}`,
         async () => {
           const all: LibraryItem[] = [];
           let offset = 0;

@@ -56,6 +56,7 @@ type ListParams = {
   studioId?: string;
   label?: string;
   listSource?: string;
+  username?: string;
 };
 
 /** `SortOptions.SetSortOrder` auto-direction rules (AutoDescendingSorting). */
@@ -148,8 +149,15 @@ export function AnimeListScreen({
     return { year, name };
   });
   const season = selectedSeason ?? localSeason;
-  const listSource = params.listSource ?? (config.isOwnList ? auth.username : undefined);
+  const listSource =
+    params.username?.trim() ||
+    params.listSource ||
+    (config.isOwnList ? auth.username : undefined);
+  const isReadOnlyList = Boolean(
+    listSource && listSource.toLowerCase() !== auth.username.toLowerCase()
+  );
   const [stateMode, setStateMode] = useState(mode);
+  const [stateStatusParam, setStateStatusParam] = useState(statusParam);
 
   const genreId = params.genreId ? Number(params.genreId) : undefined;
   const studioId = params.studioId ? Number(params.studioId) : undefined;
@@ -169,6 +177,7 @@ export function AnimeListScreen({
 
   if (stateMode !== mode) {
     setStateMode(mode);
+    setStateStatusParam(statusParam);
     setStatusInt(statusParam ? statusToInt(statusParam) : defaultStatusInt(config));
     setTopType(params.topType ?? params.type ?? (mode === 'TopAnime' ? 'General' : 'All'));
     setSortOption(config.defaultSort);
@@ -181,6 +190,9 @@ export function AnimeListScreen({
         mode === 'AnimeByGenre' ||
         mode === 'AnimeByStudio'
     );
+  } else if (stateStatusParam !== statusParam) {
+    setStateStatusParam(statusParam);
+    setStatusInt(statusParam ? statusToInt(statusParam) : defaultStatusInt(config));
   }
 
   /* ------------------------- ui state --------------------------- */
@@ -204,6 +216,7 @@ export function AnimeListScreen({
     () => ({
       workMode: mode,
       kind,
+      username: listSource || undefined,
       statusFilter: null,
       topAnimeType: mode === 'TopAnime' ? (topType as never) : undefined,
       topMangaType: mode === 'TopManga' ? (topType as never) : undefined,
@@ -213,7 +226,7 @@ export function AnimeListScreen({
       seasonYear: season.year,
       seasonName: season.name as 'winter' | 'spring' | 'summer' | 'fall',
     }),
-    [mode, kind, topType, genreId, studioId, season.year, season.name]
+    [mode, kind, topType, genreId, studioId, season.year, season.name, listSource]
   );
 
   /* --------------------------- load ----------------------------- */
@@ -312,6 +325,7 @@ export function AnimeListScreen({
   }, []);
 
   const updateProgress = useCallback(async (item: LibraryItem, progress: number) => {
+    if (isReadOnlyList) return;
     const previous = item.myProgress ?? 0;
     setItems((prev) =>
       prev.map((current) =>
@@ -335,7 +349,7 @@ export function AnimeListScreen({
         )
       );
     }
-  }, [updateItem]);
+  }, [isReadOnlyList, updateItem]);
 
   const openItem = useCallback((item: LibraryItem) => {
     router.push({
@@ -346,28 +360,39 @@ export function AnimeListScreen({
 
   const itemActions = useMemo<ItemActions>(
     () => ({
+      readOnly: isReadOnlyList,
       onOpen: openItem,
       onMore: (item, rect) => setRowMenu({ item, rect }),
-      onAdd: (item) =>
-        void updateItem(item, { status: item.kind === 'manga' ? 'plan_to_read' : 'plan_to_watch' }),
-      onStatusDialog: (item) => setDialog({ kind: 'status', item }),
-      onScoreDialog: (item) => setDialog({ kind: 'score', item }),
+      onAdd: (item) => {
+        if (!isReadOnlyList) {
+          void updateItem(item, { status: item.kind === 'manga' ? 'plan_to_read' : 'plan_to_watch' });
+        }
+      },
+      onStatusDialog: (item) => {
+        if (!isReadOnlyList) setDialog({ kind: 'status', item });
+      },
+      onScoreDialog: (item) => {
+        if (!isReadOnlyList) setDialog({ kind: 'score', item });
+      },
       onWatchedDialog: (item) => {
+        if (isReadOnlyList) return;
         setProgressValue(item.myProgress ?? 0);
         setProgressTotal(item.kind === 'anime' ? item.episodes : item.chapters);
         setDialog({ kind: 'progress', item });
       },
       onInc: (item) => {
+        if (isReadOnlyList) return;
         const total = item.kind === 'anime' ? item.episodes : item.chapters;
         const current = item.myProgress ?? 0;
         const next = total && total > 0 ? Math.min(current + 1, total) : current + 1;
         void updateProgress(item, next);
       },
       onDec: (item) => {
+        if (isReadOnlyList) return;
         void updateProgress(item, Math.max(0, (item.myProgress ?? 0) - 1));
       },
     }),
-    [openItem, updateItem, updateProgress]
+    [isReadOnlyList, openItem, updateItem, updateProgress]
   );
 
   /* -------------------------- FAB ------------------------------- */
@@ -389,7 +414,7 @@ export function AnimeListScreen({
       { key: 'share', label: 'Share' },
       { key: 'browser', label: 'Open in browser' },
     ];
-    if (config.isOwnList && rowMenu?.item.inList) {
+    if (config.isOwnList && !isReadOnlyList && rowMenu?.item.inList) {
       base.push(
         { key: 'priority_high', label: 'Priority high' },
         { key: 'priority_med', label: 'Priority medium' },
@@ -397,7 +422,7 @@ export function AnimeListScreen({
       );
     }
     return base;
-  }, [config.isOwnList, rowMenu?.item]);
+  }, [config.isOwnList, isReadOnlyList, rowMenu?.item]);
 
   const malItemUrl = (item: LibraryItem) =>
     `https://myanimelist.net/${item.kind}/${item.id}`;
@@ -746,20 +771,19 @@ export function AnimeListScreen({
       />
 
       {/* Progress dialog */}
-      <ProgressDialog
-        visible={dialog?.kind === 'progress'}
-        title={kind === 'anime' ? 'Watched episodes' : 'Read chapters'}
-        value={progressValue}
-        total={progressTotal}
-        onChange={setProgressValue}
-        onConfirm={() => {
-          const item = dialog?.item;
-          if (!item) return;
-          void updateItem(item, { progress: progressValue });
-          setDialog(null);
-        }}
-        onCancel={() => setDialog(null)}
-      />
+      {dialog?.kind === 'progress' ? (
+        <ProgressDialog
+          title={kind === 'anime' ? 'Watched episodes' : 'Read chapters'}
+          value={progressValue}
+          total={progressTotal}
+          onConfirm={(value) => {
+            const item = dialog.item;
+            void updateItem(item, { progress: value });
+            setDialog(null);
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
 
     </View>
   );

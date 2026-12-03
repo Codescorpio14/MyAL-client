@@ -10,10 +10,10 @@ import { fetchJson, formBody } from '@/api/http';
  */
 export const MAL_CLIENT_ID = '183063f74126e7551b00c3b4de66986c';
 
-export const MAL_AUTHORIZE_URL = (codeChallenge: string) =>
+export const MAL_AUTHORIZE_URL = (codeChallenge: string, state: string) =>
   'https://myanimelist.net/v1/oauth2/authorize?response_type=code&' +
   `client_id=${MAL_CLIENT_ID}&` +
-  'state=signin&' +
+  `state=${encodeURIComponent(state)}&` +
   `code_challenge=${codeChallenge}&` +
   'code_challenge_method=plain';
 
@@ -148,8 +148,7 @@ export function useAuth(): AuthState {
 /* ------------------------------------------------------------------ */
 
 async function storeTokens(tokens: TokenResponse): Promise<void> {
-  // Original subtracts 1h from the expiry to refresh proactively.
-  const expiresAt = Date.now() + Math.max(0, tokens.expires_in - 3600) * 1000;
+  const expiresAt = Date.now() + Math.max(0, tokens.expires_in - 300) * 1000;
   await Promise.all([
     SecureStore.setItemAsync(KEY.accessToken, tokens.access_token),
     SecureStore.setItemAsync(KEY.refreshToken, tokens.refresh_token),
@@ -207,8 +206,18 @@ export type SignInResult = { ok: true } | { ok: false; reason: string };
  * Mirrors `LogInViewModel.SignIn(cookies, code)`:
  * exchange the authorization code, then fetch `users/@me`.
  */
-export async function completeSignIn(cookies: string, code: string, verifier: string): Promise<SignInResult> {
+export async function completeSignIn(
+  cookies: string,
+  code: string,
+  verifier: string,
+  expectedState: string,
+  receivedState: string | null,
+): Promise<SignInResult> {
   try {
+    if (!receivedState || receivedState !== expectedState) {
+      throw new Error('MAL returned an unexpected authorization state.');
+    }
+
     const tokens = await fetchJson<TokenResponse>('https://myanimelist.net/v1/oauth2/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -221,11 +230,8 @@ export async function completeSignIn(cookies: string, code: string, verifier: st
     });
     await storeTokens(tokens);
 
-    const bearer = await getAccessToken();
-    if (!bearer) throw new Error('No access token');
-
     const me = await fetchJson<AccountResponse>('https://api.myanimelist.net/v2/users/@me?fields=id,name,picture', {
-      headers: { Authorization: `Bearer ${bearer}` },
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
     });
 
     await persist({

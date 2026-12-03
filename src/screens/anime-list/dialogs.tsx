@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { AppIcon, IconName } from '@/components/ui/app-icons';
@@ -42,7 +42,7 @@ export function OptionsDialog({
             {title}
           </AppText>
 
-          <View style={{ maxHeight: 360 }}>
+          <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator>
             {options.map((option) => {
               const selected = option.key === selectedKey;
               return (
@@ -61,13 +61,18 @@ export function OptionsDialog({
                       style={{ marginRight: 16 }}
                     />
                   ) : null}
-                  <AppText size={theme.fontSize.medium} color={selected ? theme.accentColor : theme.brush.text}>
+                  <AppText
+                    size={theme.fontSize.medium}
+                    color={selected ? theme.accentColor : theme.brush.text}
+                    style={styles.optionLabel}
+                    numberOfLines={2}
+                  >
                     {option.label}
                   </AppText>
                 </Ripple>
               );
             })}
-          </View>
+          </ScrollView>
 
           <View style={styles.buttonRow}>
             <Ripple onPress={onCancel} style={styles.dialogButton}>
@@ -87,27 +92,38 @@ export function OptionsDialog({
  * chapter progress with -/+ and OK.
  */
 export function ProgressDialog({
-  visible,
   title,
   value,
   total,
-  onChange,
   onConfirm,
   onCancel,
 }: {
-  visible: boolean;
   title: string;
   value: number;
   total?: number;
-  onChange: (next: number) => void;
-  onConfirm: () => void;
+  onConfirm: (value: number) => void;
   onCancel: () => void;
 }) {
   const theme = useTheme();
-  if (!visible) return null;
+  const [inputValue, setInputValue] = React.useState(String(value));
 
-  const dec = () => onChange(Math.max(0, value - 1));
-  const inc = () => onChange(total ? Math.min(total, value + 1) : value + 1);
+  const boundValue = (next: number) => {
+    const whole = Math.max(0, Math.floor(next));
+    return typeof total === 'number' && Number.isFinite(total) && total > 0
+      ? Math.min(total, whole)
+      : whole;
+  };
+  const currentValue = boundValue(inputValue ? Number(inputValue) : 0);
+  const dec = () => setInputValue(String(boundValue(currentValue - 1)));
+  const inc = () => setInputValue(String(boundValue(currentValue + 1)));
+  const changeInput = (text: string) => {
+    const digits = text.replace(/\D/g, '').slice(0, 9);
+    setInputValue(digits);
+  };
+  const confirm = () => {
+    const next = boundValue(inputValue ? Number(inputValue) : 0);
+    onConfirm(next);
+  };
 
   return (
     <Modal transparent visible animationType="fade" statusBarTranslucent onRequestClose={onCancel}>
@@ -122,9 +138,31 @@ export function ProgressDialog({
               <AppIcon name="minus" size={24} color="#fff" />
             </Ripple>
 
-            <AppText size={theme.fontSize.huge} color={theme.brush.text} style={{ minWidth: 90, textAlign: 'center' }}>
-              {total ? `${value}/${total}` : String(value)}
-            </AppText>
+            <View style={styles.progressInputRow}>
+              <TextInput
+                accessibilityLabel={title}
+                value={inputValue}
+                onChangeText={changeInput}
+                keyboardType="number-pad"
+                returnKeyType="done"
+                onSubmitEditing={confirm}
+                selectTextOnFocus
+                maxLength={9}
+                style={[
+                  styles.progressInput,
+                  {
+                    color: theme.brush.text,
+                    backgroundColor: theme.brush.deepBackground,
+                    borderColor: theme.brush.detailsGeneralBorder,
+                  },
+                ]}
+              />
+              {total ? (
+                <AppText size={theme.fontSize.normal} color={theme.brush.settingsSubtitle}>
+                  /{total}
+                </AppText>
+              ) : null}
+            </View>
 
             <Ripple onPress={inc} borderless style={[styles.stepBtn, { backgroundColor: theme.accentDark }]}>
               <AppIcon name="add" size={24} color="#fff" />
@@ -137,7 +175,7 @@ export function ProgressDialog({
                 CANCEL
               </AppText>
             </Ripple>
-            <Ripple onPress={onConfirm} style={styles.dialogButton}>
+            <Ripple onPress={confirm} style={styles.dialogButton}>
               <AppText size={theme.fontSize.normal} color={theme.accentColor} style={styles.buttonLabel}>
                 OK
               </AppText>
@@ -174,13 +212,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 48,
     paddingHorizontal: 20,
+    paddingVertical: 6,
   },
+  optionLabel: { flex: 1, flexShrink: 1 },
   stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
     paddingHorizontal: 20,
+  },
+  progressInputRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  progressInput: {
+    width: 84,
+    height: 48,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    fontSize: 20,
+    textAlign: 'center',
   },
   stepBtn: {
     width: 48,

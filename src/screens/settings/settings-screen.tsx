@@ -15,7 +15,7 @@ import { useTheme } from '@/theme/theme-context';
 const SECTIONS = [
   { key: 'general', title: 'General', subtitle: 'Lists, refresh, and local cache', icon: 'settings' },
   { key: 'calendar', title: 'Calendar', subtitle: 'Schedule filters and week layout', icon: 'calendar' },
-  { key: 'appearance', title: 'Appearance', subtitle: 'Theme and accent colors', icon: 'circles' },
+  { key: 'appearance', title: 'Appearance', subtitle: 'Theme, colors, and card layout', icon: 'circles' },
   { key: 'notifications', title: 'Notifications', subtitle: 'MAL notification support', icon: 'notification' },
   { key: 'friends', title: 'Friends', subtitle: 'Friend activity availability', icon: 'club' },
   { key: 'account', title: 'Account', subtitle: 'MyAnimeList connection', icon: 'account' },

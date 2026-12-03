@@ -1,9 +1,10 @@
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   BackHandler,
   Image,
+  ImageBackground,
   Linking,
   StyleSheet,
   View,
@@ -36,9 +37,11 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const auth = useAuth();
 
-  const verifier = useMemo(() => randomPkceChallenge(), []);
-  const authorizeUrl = useMemo(() => MAL_AUTHORIZE_URL(verifier), [verifier]);
-
+  const [authAttempt, setAuthAttempt] = useState<{
+    verifier: string;
+    state: string;
+    authorizeUrl: string;
+  } | null>(null);
   const [webVisible, setWebVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,8 +79,8 @@ export default function LoginScreen() {
       );
       return;
     }
-    if (callback.searchParams.get("state") !== "signin") {
-      failSignin("MAL returned an unexpected authorization state.");
+    if (!authAttempt) {
+      failSignin("Sign-in expired. Please start again.");
       return;
     }
     const code = callback.searchParams.get("code");
@@ -85,11 +88,17 @@ export default function LoginScreen() {
       failSignin("Malformed authorization response.");
       return;
     }
-    const result = await completeSignIn(cookiesRef.current, code, verifier);
+    const result = await completeSignIn(
+      cookiesRef.current,
+      code,
+      authAttempt.verifier,
+      authAttempt.state,
+      callback.searchParams.get("state"),
+    );
     if (result.ok) {
       setBusy(false);
       setWebVisible(false);
-      router.replace("/anime");
+      router.replace("/(main)/anime");
       return;
     }
     failSignin(result.reason ?? "Sign in failed.");
@@ -111,6 +120,13 @@ export default function LoginScreen() {
     setBusy(false);
     cookiesRef.current = "";
     tokenRef.current = false;
+    const verifier = randomPkceChallenge();
+    const state = randomPkceChallenge(32);
+    setAuthAttempt({
+      verifier,
+      state,
+      authorizeUrl: MAL_AUTHORIZE_URL(verifier, state),
+    });
     setWebVisible(true);
   }
 
@@ -157,12 +173,13 @@ export default function LoginScreen() {
   }
 
   return (
-    <View
-      style={[
-        styles.root,
-        { backgroundColor: theme.brush.deepBackground, paddingTop: insets.top },
-      ]}
+    <ImageBackground
+      source={require("../../assets/login/login-bg.png")}
+      resizeMode="cover"
+      style={[styles.root, { paddingTop: insets.top }]}
+      imageStyle={styles.backgroundImage}
     >
+      <View pointerEvents="none" style={styles.backgroundOverlay} />
       {!webVisible ? (
         <ScrollView
           style={styles.content}
@@ -172,30 +189,23 @@ export default function LoginScreen() {
           ]}
         >
           <View style={[styles.card, { borderLeftColor: theme.accentColor }]}>
-            <View
-              style={[styles.logoBox, { backgroundColor: theme.brush.loading }]}
-            >
+            <View style={styles.logoBox}>
               <Image
                 source={require("../../assets/login/wide_logo.png")}
                 style={{
                   width: "100%",
                   height: 100,
-                  tintColor: theme.accentDark,
+                  tintColor: "#FFFFFF",
                 }}
                 resizeMode="contain"
               />
             </View>
 
-            <View
-              style={[
-                styles.cardBody,
-                { backgroundColor: theme.brush.loading },
-              ]}
-            >
+            <View style={styles.cardBody}>
               <AccentButton
-                label="Sign In"
+                label="Sign In with MyAnimeList"
                 onPress={onStartSignIn}
-                style={{ marginTop: 10 }}
+                style={{ marginTop: 10, borderRadius: 8, overflow: "hidden" }}
               />
 
               {error ? (
@@ -213,7 +223,8 @@ export default function LoginScreen() {
                 color="#fff"
                 style={{ textAlign: "center", marginTop: 5 }}
               >
-                Please remember to leave {"'Stay logged in'"} checked.
+                Secure sign-in is provided by MyAnimeList. Your password is
+                never entered into or stored by MyAL Client.
               </AppText>
             </View>
           </View>
@@ -244,12 +255,12 @@ export default function LoginScreen() {
             style={[
               styles.logoutBtn,
               {
-                backgroundColor: theme.brush.deepBackground,
+                backgroundColor: theme.accentColor,
                 borderColor: theme.accentColor,
               },
             ]}
           >
-            <AppText size={theme.fontSize.normal} color="#fff">
+            <AppText size={theme.fontSize.normal} color={theme.brush.text}>
               Log out
             </AppText>
           </Ripple>
@@ -273,7 +284,7 @@ export default function LoginScreen() {
         <WebView
           ref={webRef}
           style={StyleSheet.absoluteFill}
-          source={{ uri: authorizeUrl }}
+          source={{ uri: authAttempt?.authorizeUrl ?? "about:blank" }}
           userAgent={CHROME_UA}
           originWhitelist={["*"]}
           javaScriptEnabled
@@ -339,12 +350,17 @@ export default function LoginScreen() {
         size={45}
         color={theme.accentDark}
       />
-    </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: "#15171A" },
+  backgroundImage: { opacity: 0.9 },
+  backgroundOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0, 0, 0, 0.58)",
+  },
   processing: {
     position: "absolute",
     left: 16,
@@ -361,13 +377,27 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     borderLeftWidth: 2,
     paddingLeft: 2,
+    overflow: "hidden",
+    borderRadius: 12,
+    backgroundColor: "rgba(12, 14, 17, 0.82)",
   },
-  logoBox: { elevation: 5, height: 100, justifyContent: "center" },
-  cardBody: { padding: 16, alignItems: "center" },
+  logoBox: {
+    elevation: 5,
+    height: 100,
+    justifyContent: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.22)",
+  },
+  cardBody: {
+    padding: 16,
+    alignItems: "center",
+    backgroundColor: "rgba(12, 14, 17, 0.72)",
+  },
   logoutBtn: {
     width: 70,
     height: 30,
     borderWidth: 1,
+    borderRadius: 8,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },

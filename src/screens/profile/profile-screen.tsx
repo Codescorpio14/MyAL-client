@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, RefreshControl, Share, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import { useAuth } from "@/api/auth";
@@ -15,6 +14,8 @@ import {
   ProfileOverview,
   ProfileRecentUpdate,
 } from "@/api/scrape";
+import { StatusKey } from "@/api/types";
+import { AppBar } from "@/components/shell/app-bar";
 import { AppIcon } from "@/components/ui/app-icons";
 import { AppText } from "@/components/ui/app-text";
 import { EmptyState, LoadingOverlay } from "@/components/ui/overlays";
@@ -42,10 +43,12 @@ const PROFILE_TABS: { key: ProfileTab; label: string }[] = [
 function ProfileStats({
   title,
   kind,
+  username,
   values,
 }: {
   title: string;
   kind: "anime" | "manga";
+  username: string;
   values: ProfileOverview["animeStats"];
 }) {
   const theme = useTheme();
@@ -60,15 +63,22 @@ function ProfileStats({
   ]);
   const normalizedLabel = (label: string) =>
     label.toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
-  const statuses = values.filter(
+  const parsedStatuses = values.filter(
     (item) =>
       statusNames.has(normalizedLabel(item.label)) &&
-      Number(item.value.replace(/,/g, "")) > 0,
+      Number(item.value.replace(/,/g, "")) >= 0,
+  );
+  const statusItems = parsedStatuses.some(
+    (item) => normalizedLabel(item.label) === "on hold",
+  )
+    ? parsedStatuses
+    : [...parsedStatuses, { label: "On-Hold", value: "0" }];
+  const statuses = statusItems.filter(
+    (item) => Number(item.value.replace(/,/g, "")) > 0,
   );
   const detailsOrder =
     kind === "anime"
       ? [
-          ["on hold", "On Hold"],
           ["rewatched", "Rewatched"],
           ["total entries", "Total Entries"],
           ["episodes", "Episodes"],
@@ -76,7 +86,6 @@ function ProfileStats({
           ["mean score", "Mean Score"],
         ]
       : [
-          ["on hold", "On Hold"],
           ["reread", "Reread"],
           ["total entries", "Total Entries"],
           ["chapters", "Chapters Read"],
@@ -136,7 +145,7 @@ function ProfileStats({
       >
         {title}
       </AppText>
-      {statuses.length && total > 0 ? (
+      {total > 0 ? (
         <View style={styles.statusOverview}>
           <Svg width={120} height={120} viewBox="0 0 120 120">
             {segments.length === 1 ? (
@@ -157,30 +166,46 @@ function ProfileStats({
             )}
           </Svg>
           <View style={styles.statusLegend}>
-            {statuses.map((item) => (
-              <View key={item.label} style={styles.statusRow}>
-                <View
-                  style={[
-                    styles.statusDot,
-                    { backgroundColor: colorFor(item.label) },
-                  ]}
-                />
-                <AppText
-                  size={theme.fontSize.small}
-                  color={theme.brush.text}
-                  style={styles.statusLabel}
-                  numberOfLines={1}
+            {statusItems.map((item) => {
+              const status = profileStatusKey(item.label, kind);
+              return (
+                <Ripple
+                  key={item.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${item.value} ${item.label} ${kind} titles for ${username}`}
+                  disabled={!status}
+                  onPress={() => {
+                    if (!status) return;
+                    const mode = kind === "anime" ? "Anime" : "Manga";
+                    router.push(
+                      `/anime-list?mode=${mode}&status=${status}&username=${encodeURIComponent(username)}`,
+                    );
+                  }}
+                  style={styles.statusRow}
                 >
-                  {item.label.replace(/-/g, " ")}
-                </AppText>
-                <AppText
-                  size={theme.fontSize.small}
-                  color={theme.brush.settingsSubtitle}
-                >
-                  {item.value}
-                </AppText>
-              </View>
-            ))}
+                  <View
+                    style={[
+                      styles.statusDot,
+                      { backgroundColor: colorFor(item.label) },
+                    ]}
+                  />
+                  <AppText
+                    size={theme.fontSize.small}
+                    color={theme.brush.text}
+                    style={styles.statusLabel}
+                    numberOfLines={1}
+                  >
+                    {item.label.replace(/-/g, " ")}
+                  </AppText>
+                  <AppText
+                    size={theme.fontSize.small}
+                    color={theme.brush.settingsSubtitle}
+                  >
+                    {item.value}
+                  </AppText>
+                </Ripple>
+              );
+            })}
           </View>
         </View>
       ) : null}
@@ -223,9 +248,29 @@ function ProfileStats({
   );
 }
 
+function profileStatusKey(label: string, kind: "anime" | "manga"): StatusKey | undefined {
+  const normalized = label.toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  switch (normalized) {
+    case "watching":
+    case "reading":
+      return "watching";
+    case "completed":
+      return "completed";
+    case "on hold":
+      return "on_hold";
+    case "dropped":
+      return "dropped";
+    case "plan to watch":
+      return kind === "manga" ? "plan_to_read" : "plan_to_watch";
+    case "plan to read":
+      return "plan_to_read";
+    default:
+      return undefined;
+  }
+}
+
 export function ProfileScreen() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const auth = useAuth();
   const params = useLocalSearchParams<{ username?: string }>();
   const username = (
@@ -323,6 +368,13 @@ export function ProfileScreen() {
       }));
   }, [profile, recentUpdates]);
 
+  const shareProfile = useCallback(() => {
+    void Share.share({
+      title: `${username}'s MAL profile`,
+      message: `https://myanimelist.net/profile/${encodeURIComponent(username)}`,
+    });
+  }, [username]);
+
   const openFavorite = useCallback((entry: ProfileFavorite) => {
     if (entry.kind === "anime" || entry.kind === "manga") {
       router.push(
@@ -395,6 +447,14 @@ export function ProfileScreen() {
             </AppText>
           ))}
         </View>
+        <Ripple
+          accessibilityRole="button"
+          accessibilityLabel="Share profile"
+          onPress={shareProfile}
+          style={[styles.profileShareAction, { backgroundColor: theme.brush.deepBackground }]}
+        >
+          <AppIcon name="share" size={18} color={theme.brush.text} />
+        </Ripple>
       </View>
       {profile?.about ? (
         <View
@@ -415,31 +475,6 @@ export function ProfileScreen() {
           </AppText>
         </View>
       ) : null}
-      <View style={styles.profileActions}>
-        <ProfileAction
-          label="Anime list"
-          onPress={() => router.push("/anime-list?mode=Anime")}
-        />
-        <ProfileAction
-          label="Manga list"
-          onPress={() => router.push("/anime-list?mode=Manga")}
-        />
-        <Ripple
-          accessibilityLabel="Share profile"
-          onPress={() =>
-            void Share.share({
-              title: `${username}'s MAL profile`,
-              message: `https://myanimelist.net/profile/${encodeURIComponent(username)}`,
-            })
-          }
-          style={[
-            styles.shareAction,
-            { backgroundColor: theme.brush.animeItemBackground },
-          ]}
-        >
-          <AppIcon name="share" size={20} color={theme.brush.text} />
-        </Ripple>
-      </View>
       <View style={styles.profileTabs}>
         {PROFILE_TABS.map((item) => {
           const selected = tab === item.key;
@@ -504,12 +539,8 @@ export function ProfileScreen() {
   );
 
   return (
-    <View
-      style={[
-        styles.root,
-        { backgroundColor: theme.brush.deepBackground, paddingTop: insets.top },
-      ]}
-    >
+    <View style={[styles.root, { backgroundColor: theme.brush.deepBackground }]}>
+      <AppBar title="Profile" />
       {!username ? (
         <EmptyState
           title="Sign in to view your profile"
@@ -550,6 +581,7 @@ export function ProfileScreen() {
                   <ProfileStats
                     title={item === "anime" ? "Anime statistics" : "Manga statistics"}
                     kind={item}
+                    username={username}
                     values={
                       item === "anime"
                         ? profile?.animeStats ?? []
@@ -745,26 +777,6 @@ export function ProfileScreen() {
   );
 }
 
-function ProfileAction({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <Ripple
-      onPress={onPress}
-      style={[styles.profileAction, { backgroundColor: theme.accentDark }]}
-    >
-      <AppText size={theme.fontSize.small} color="#fff" numberOfLines={1}>
-        {label}
-      </AppText>
-    </Ripple>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1 },
   profileHeader: { padding: 8, gap: 8 },
@@ -772,7 +784,7 @@ const styles = StyleSheet.create({
     minHeight: 112,
     padding: 10,
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     borderRadius: 12,
   },
   avatar: { width: 96, height: 96 },
@@ -782,21 +794,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerText: { flex: 1, marginLeft: 12, gap: 3, minWidth: 0 },
-  profileActions: { flexDirection: "row", gap: 8 },
-  profileAction: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    borderRadius: 8,
-  },
-  shareAction: {
-    width: 44,
-    height: 44,
+  profileShareAction: {
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 8,
+    marginLeft: 8,
   },
   profileTabs: { flexDirection: "row", gap: 5 },
   profileTab: {

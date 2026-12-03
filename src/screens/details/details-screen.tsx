@@ -553,7 +553,7 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
                     color={favourite ? '#FFD54F' : theme.brush.settingsSubtitle}
                     onPress={() =>
                       setFavoriteStatusError(
-                        'MAL requires website verification to change favorites. No changes were made.',
+                        'MAL requires browser verification to change favorites. No changes were made.',
                       )
                     }
                   />
@@ -710,31 +710,31 @@ function DetailsScreenContent({ kind, id }: { kind: ListKind; id: number }) {
         onCancel={() => setDialog(null)}
       />
 
-      <ProgressDialog
-        visible={dialog === 'progress'}
-        title={isAnime ? 'Watched episodes' : 'Read chapters'}
-        value={progressValue}
-        total={totalProgress}
-        onChange={setProgressValue}
-        onConfirm={() => {
-          setDialog(null);
-          void update({ progress: progressValue });
-        }}
-        onCancel={() => setDialog(null)}
-      />
+      {dialog === 'progress' ? (
+        <ProgressDialog
+          title={isAnime ? 'Watched episodes' : 'Read chapters'}
+          value={progressValue}
+          total={totalProgress}
+          onConfirm={(value) => {
+            setDialog(null);
+            void update({ progress: value });
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
 
-      <ProgressDialog
-        visible={dialog === 'volumes'}
-        title="Read volumes"
-        value={volumeValue}
-        total={item?.volumes}
-        onChange={setVolumeValue}
-        onConfirm={() => {
-          setDialog(null);
-          void update({ volumes: volumeValue });
-        }}
-        onCancel={() => setDialog(null)}
-      />
+      {dialog === 'volumes' ? (
+        <ProgressDialog
+          title="Read volumes"
+          value={volumeValue}
+          total={item?.volumes}
+          onConfirm={(value) => {
+            setDialog(null);
+            void update({ volumes: value });
+          }}
+          onCancel={() => setDialog(null)}
+        />
+      ) : null}
 
       <Modal
         transparent

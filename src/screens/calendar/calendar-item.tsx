@@ -8,6 +8,7 @@ import { AppText } from '@/components/ui/app-text';
 import { RemoteImage } from '@/components/ui/remote-image';
 import { Ripple } from '@/components/ui/ripple';
 import { CalendarEntry } from '@/screens/calendar/calendar-data';
+import { useSettings } from '@/store/settings';
 import { useTheme } from '@/theme/theme-context';
 
 /**
@@ -51,6 +52,7 @@ interface CalendarGridItemProps {
 
 export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
   const theme = useTheme();
+  const settings = useSettings();
 
   const chipBackground = 'rgba(0,0,0,0.62)';
   const white = theme.semantic.white;
@@ -63,14 +65,29 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
     : '';
   const episodes = inList ? `${entry.myProgress ?? 0}/${entry.episodes ?? '?'}` : '';
   const progressLine = [status, episodes].filter(Boolean).join(' ');
-  const daySummary = [entry.dayShort, entry.airDayTill].filter(Boolean).join(' ');
+  const daySummary = settings.cardShowAiringInfo ? [entry.dayShort, entry.airDayTill].filter(Boolean).join(' ') : '';
+  const showProgressDetails = settings.cardShowProgressDetails && Boolean(progressLine || inList || entry.score);
   const showScore = inList || Boolean(entry.score);
   const type = typeLabel(entry.mediaType);
 
   return (
     <Ripple onPress={onPress} style={styles.root}>
-      <View style={[styles.card, { backgroundColor: theme.brush.animeItemBackground }]}>
-        <View style={[styles.upper, { backgroundColor: theme.brush.appBars }]}>
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: theme.brush.animeItemBackground,
+            borderRadius: settings.roundedAnimeCards ? 6 : 0,
+          },
+        ]}>
+        <View
+          style={[
+            styles.upper,
+            {
+              backgroundColor: theme.brush.appBars,
+              borderRadius: settings.roundedAnimeCards ? 4 : 0,
+            },
+          ]}>
           <RemoteImage uri={entry.imageUrl} style={StyleSheet.absoluteFill} />
           <LinearGradient
             pointerEvents="none"
@@ -93,7 +110,7 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
               </View>
             ) : null}
 
-            {progressLine || showScore ? (
+            {showProgressDetails ? (
               <View style={[styles.trColumn, { backgroundColor: chipBackground }]}>
                 {progressLine ? (
                   <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
@@ -112,17 +129,17 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
             ) : null}
           </View>
 
-          {type || entry.timeTillAir ? (
+          {type || (settings.cardShowAiringInfo && entry.timeTillAir) ? (
             <View style={[styles.bottomMeta, { backgroundColor: chipBackground }]}>
               {type ? (
                 <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
                   {type}
                 </AppText>
               ) : null}
-              {type && entry.timeTillAir ? (
+              {type && settings.cardShowAiringInfo && entry.timeTillAir ? (
                 <AppText size={theme.fontSize.tiny} color={white}>·</AppText>
               ) : null}
-              {entry.timeTillAir ? (
+              {settings.cardShowAiringInfo && entry.timeTillAir ? (
                 <AppText size={theme.fontSize.tiny} weight="medium" color={white} numberOfLines={1}>
                   {entry.timeTillAir}
                 </AppText>
@@ -153,8 +170,8 @@ export function CalendarGridItem({ entry, onPress }: CalendarGridItemProps) {
 
 const styles = StyleSheet.create({
   root: { alignSelf: 'stretch' },
-  card: { padding: 2, elevation: 2, borderRadius: 6, overflow: 'hidden' },
-  upper: { height: 174, overflow: 'hidden', borderRadius: 4 },
+  card: { padding: 2, elevation: 2, overflow: 'hidden' },
+  upper: { height: 174, overflow: 'hidden' },
   titleGradient: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 88 },
   topBar: {
     position: 'absolute',

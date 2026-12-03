@@ -26,6 +26,7 @@
 
 <p align="center">
   <a href="#what-you-can-do">Features</a> &bull;
+  <a href="#screenshots">Screenshots</a> &bull;
   <a href="#get-the-app">Download</a> &bull;
   <a href="#build-from-source">Build from source</a> &bull;
   <a href="#data-and-limitations">Data and limitations</a> &bull;
@@ -36,6 +37,12 @@
 > be incomplete or depend on MyAnimeList and third-party service availability.
 > Please report reproducible problems through
 > [GitHub Issues](https://github.com/Codescorpio14/MyAL-client/issues).
+
+## Screenshots
+
+<p align="center">
+  <img src="assets/screenshots.jpg" alt="MyAL Client anime, calendar, and profile screens" width="100%" />
+</p>
 
 ## What you can do
 

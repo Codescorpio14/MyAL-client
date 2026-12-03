@@ -100,7 +100,7 @@ export function CharacterDetailsScreen() {
                 accessibilityLabel={favorite ? 'Remove character from favorites' : 'Add character to favorites'}
                 onPress={() =>
                   setFavoriteStatusError(
-                    'MAL requires website verification to change favorites. No changes were made.',
+                    'MAL requires browser verification to change favorites. No changes were made.',
                   )
                 }
                 style={[styles.favoriteButton, { backgroundColor: theme.brush.hamburgerInnerBackground }]}

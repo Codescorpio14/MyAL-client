@@ -90,19 +90,22 @@ export function AccentPillButton({
   onLongPress,
   style,
   fontSize,
+  disabled,
 }: {
   label: string;
   onPress?: () => void;
   onLongPress?: () => void;
   style?: StyleProp<ViewStyle>;
   fontSize?: number;
+  disabled?: boolean;
 }) {
   const theme = useTheme();
   return (
     <Ripple
       onPress={onPress}
       onLongPress={onLongPress}
-      style={[styles.accentPill, { backgroundColor: theme.accentDark }, style]}>
+      disabled={disabled || !onPress}
+      style={[styles.accentPill, { backgroundColor: theme.accentDark, opacity: disabled ? 0.6 : 1 }, style]}>
       <AppText color="#fff" size={fontSize ?? theme.fontSize.small}>
         {label}
       </AppText>
@@ -120,6 +123,7 @@ export function UnderlineButton({
   color,
   height = 25,
   minWidth = 40,
+  disabled,
 }: {
   label: string;
   onPress?: () => void;
@@ -127,11 +131,13 @@ export function UnderlineButton({
   color?: string;
   height?: number;
   minWidth?: number;
+  disabled?: boolean;
 }) {
   const theme = useTheme();
   return (
     <Ripple
       onPress={onPress}
+      disabled={disabled || !onPress}
       style={[
         {
           height,
@@ -141,6 +147,7 @@ export function UnderlineButton({
           paddingHorizontal: 3,
           borderBottomWidth: 1,
           borderBottomColor: theme.accentColor,
+          opacity: disabled ? 0.6 : 1,
         },
         style,
       ]}>

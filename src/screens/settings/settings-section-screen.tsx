@@ -30,8 +30,13 @@ type ToggleSetting =
   | 'cacheEnabled'
   | 'autoCheckForUpdates'
   | 'hideMangaSection'
+  | 'roundedAnimeCards'
+  | 'cardShowProgressDetails'
+  | 'cardShowEpisodeCount'
+  | 'cardShowAiringInfo'
   | 'calendarIncludeWatching'
   | 'calendarIncludePlanned'
+  | 'calendarIncludeAllAiring'
   | 'calendarMondayFirst'
   | 'calendarStartOnToday'
   | 'calendarRemoveEmptyDays';
@@ -239,60 +244,88 @@ export function SettingsSectionScreen() {
       <AppBar title={title} onMenuPress={() => router.back()} />
       <ScrollView contentContainerStyle={styles.content}>
         {section === 'appearance' ? (
-          <Group title="Appearance" description="Choose a look that feels right for you.">
-            <View style={styles.labelRow}>
-              <AppText size={theme.fontSize.normal} color={theme.brush.text}>
-                Theme
-              </AppText>
-              <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
-                {settings.themeMode === 'dark' ? 'Dark' : 'Light'}
-              </AppText>
-            </View>
-            <View style={styles.choiceRow}>
-              <Choice
-                label="Light"
-                selected={settings.themeMode === 'light'}
-                onPress={() => updateSettings({ themeMode: 'light' })}
-              />
-              <Choice
-                label="Dark"
-                selected={settings.themeMode === 'dark'}
-                onPress={() => updateSettings({ themeMode: 'dark' })}
-              />
-            </View>
+          <>
+            <Group title="Appearance" description="Choose a look that feels right for you.">
+              <View style={styles.labelRow}>
+                <AppText size={theme.fontSize.normal} color={theme.brush.text}>
+                  Theme
+                </AppText>
+                <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+                  {settings.themeMode === 'dark' ? 'Dark' : 'Light'}
+                </AppText>
+              </View>
+              <View style={styles.choiceRow}>
+                <Choice
+                  label="Light"
+                  selected={settings.themeMode === 'light'}
+                  onPress={() => updateSettings({ themeMode: 'light' })}
+                />
+                <Choice
+                  label="Dark"
+                  selected={settings.themeMode === 'dark'}
+                  onPress={() => updateSettings({ themeMode: 'dark' })}
+                />
+              </View>
 
-            <View style={[styles.labelRow, styles.accentLabelRow]}>
-              <AppText size={theme.fontSize.normal} color={theme.brush.text}>
-                Accent color
-              </AppText>
-              <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
-                {ACCENTS.find((accent) => accent.key === settings.accent)?.label}
-              </AppText>
-            </View>
-            <View style={styles.accentRow}>
-              {ACCENTS.map((accent) => {
-                const selected = settings.accent === accent.key;
-                return (
-                  <Ripple
-                    key={accent.key}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${accent.label} accent`}
-                    accessibilityState={{ selected }}
-                    onPress={() => updateSettings({ accent: accent.key })}
-                    style={[
-                      styles.accentChoice,
-                      {
-                        backgroundColor: accent.base,
-                        borderColor: selected ? theme.brush.text : theme.brush.detailsGeneralBorder,
-                      },
-                    ]}
-                  >
-                    {selected ? <AppIcon name="ok" size={16} color="#fff" /> : null}
-                  </Ripple>
-                );
-              })}
-            </View>
-          </Group>
+              <View style={[styles.labelRow, styles.accentLabelRow]}>
+                <AppText size={theme.fontSize.normal} color={theme.brush.text}>
+                  Accent color
+                </AppText>
+                <AppText size={theme.fontSize.small} color={theme.brush.settingsSubtitle}>
+                  {ACCENTS.find((accent) => accent.key === settings.accent)?.label}
+                </AppText>
+              </View>
+              <View style={styles.accentRow}>
+                {ACCENTS.map((accent) => {
+                  const selected = settings.accent === accent.key;
+                  return (
+                    <Ripple
+                      key={accent.key}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${accent.label} accent`}
+                      accessibilityState={{ selected }}
+                      onPress={() => updateSettings({ accent: accent.key })}
+                      style={[
+                        styles.accentChoice,
+                        {
+                          backgroundColor: accent.base,
+                          borderColor: selected ? theme.brush.text : theme.brush.detailsGeneralBorder,
+                        },
+                      ]}
+                    >
+                      {selected ? <AppIcon name="ok" size={16} color="#fff" /> : null}
+                    </Ripple>
+                  );
+                })}
+              </View>
+            </Group>
+            <Group title="Anime cards" description="Choose which details appear on cards and how they are shaped.">
+              <ToggleRow
+                title="Rounded card corners"
+                description="Use rounded corners on anime cards in lists and the calendar."
+                value={settings.roundedAnimeCards}
+                onValueChange={(value) => toggle('roundedAnimeCards', value)}
+              />
+              <ToggleRow
+                title="Show progress details"
+                description="Show status, watched progress, and score details on anime cards."
+                value={settings.cardShowProgressDetails}
+                onValueChange={(value) => toggle('cardShowProgressDetails', value)}
+              />
+              <ToggleRow
+                title="Show episode count"
+                description="Display the available episode count on list cards."
+                value={settings.cardShowEpisodeCount}
+                onValueChange={(value) => toggle('cardShowEpisodeCount', value)}
+              />
+              <ToggleRow
+                title="Show airing information"
+                description="Display broadcast day and time information on cards."
+                value={settings.cardShowAiringInfo}
+                onValueChange={(value) => toggle('cardShowAiringInfo', value)}
+              />
+            </Group>
+          </>
         ) : section === 'general' ? (
           <>
             <Group title="Start screen" description="Choose which library opens when you enter the app.">
@@ -382,6 +415,12 @@ export function SettingsSectionScreen() {
               description="Show plan-to-watch anime in the schedule."
               value={settings.calendarIncludePlanned}
               onValueChange={(value) => toggle('calendarIncludePlanned', value)}
+            />
+            <ToggleRow
+              title="Include all airing anime"
+              description="Show every currently airing TV anime, even outside your list. This overrides the Watching and Planned filters."
+              value={settings.calendarIncludeAllAiring}
+              onValueChange={(value) => toggle('calendarIncludeAllAiring', value)}
             />
             <ToggleRow
               title="Start week on Monday"

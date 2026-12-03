@@ -1,7 +1,7 @@
 {
   "name": "myal-client",
   "main": "expo-router/entry",
-  "version": "0.9.0-release",
+  "version": "0.9.1",
   "license": "GPL-3.0-only",
   "dependencies": {
     "@expo/ui": "~57.0.26",

@@ -24,6 +24,7 @@ import { useTheme } from '@/theme/theme-context';
 
 /** Callbacks every list display mode forwards to the screen. */
 export interface ItemActions {
+  readOnly?: boolean;
   onOpen: (item: LibraryItem) => void;
   /** Long-press / ⋮ — anchored flyout (copy link/title, priorities…). */
   onMore: (item: LibraryItem, rect: FlyoutRect) => void;
@@ -45,6 +46,7 @@ export function SwipeableCard({
   children: React.ReactNode;
 }) {
   const theme = useTheme();
+  const settings = useSettings();
   const translation = React.useMemo(() => new Animated.Value(0), []);
   const progressToAdd = translation.interpolate({
     inputRange: [-100, -24, 0],
@@ -60,6 +62,8 @@ export function SwipeableCard({
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponderCapture: (_, gesture) =>
+          !actions.readOnly &&
+          settings.cardShowProgressDetails &&
           Boolean(item.inList) &&
           Math.abs(gesture.dx) > 12 &&
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.3,
@@ -82,7 +86,7 @@ export function SwipeableCard({
           Animated.spring(translation, { toValue: 0, useNativeDriver: true }).start();
         },
       }),
-    [actions, item, translation]
+    [actions, item, settings.cardShowProgressDetails, translation]
   );
 
   return (
@@ -227,7 +231,7 @@ function EpisodeCount({ item }: { item: LibraryItem }) {
 export function ListRow({ item, actions }: { item: LibraryItem; actions: ItemActions }) {
   const theme = useTheme();
   const settings = useSettings();
-  const day = dayAbbrev(item);
+  const day = settings.cardShowAiringInfo ? dayAbbrev(item) : undefined;
   const statusLabel = item.myStatus ? statusToString(statusIntOf(item), item.kind, item.isRewatching) : '';
   const inList = Boolean(item.inList);
 
@@ -246,11 +250,18 @@ export function ListRow({ item, actions }: { item: LibraryItem; actions: ItemAct
           paddingTop: 3,
           paddingBottom: 3,
         }}>
-        <View style={[styles.listCard, { backgroundColor: theme.brush.animeItemBackground }]}>
+        <View
+          style={[
+            styles.listCard,
+            {
+              backgroundColor: theme.brush.animeItemBackground,
+              borderRadius: settings.roundedAnimeCards ? 6 : 0,
+            },
+          ]}>
           {/* Image column (116dp) */}
           <View style={styles.listImageCol}>
             <RemoteImage uri={item.imageUrl} style={StyleSheet.absoluteFill} />
-            <EpisodeCount item={item} />
+            {settings.cardShowEpisodeCount ? <EpisodeCount item={item} /> : null}
             {!inList ? (
               <Ripple onPress={() => actions.onAdd(item)} style={styles.addBtn}>
                 <BoxedIcon name="add" size={35} glyph={24} />
@@ -291,35 +302,42 @@ export function ListRow({ item, actions }: { item: LibraryItem; actions: ItemAct
                     {displayType(item.mediaType)}
                   </AppText>
                 ) : null}
-                {inList ? (
+                {inList && settings.cardShowProgressDetails ? (
                   <UnderlineButton
                     label={progressLabel(item)}
                     height={25}
+                    disabled={actions.readOnly}
                     onPress={() => actions.onWatchedDialog(item)}
                   />
                 ) : null}
               </View>
 
-              {inList ? (
+              {inList && settings.cardShowProgressDetails ? (
                 <View style={{ flexDirection: 'row', marginTop: 5 }}>
                   <AccentPillButton
                     label={statusLabel}
                     fontSize={theme.fontSize.normal}
+                    disabled={actions.readOnly}
                     onPress={() => actions.onStatusDialog(item)}
                   />
                   <AccentPillButton
                     label={`${item.myScore ?? 0}/10`}
                     fontSize={theme.fontSize.normal}
                     style={{ marginLeft: 5 }}
+                    disabled={actions.readOnly}
                     onPress={() => actions.onScoreDialog(item)}
                   />
                 </View>
               ) : null}
             </View>
 
-            {inList ? (
+            {inList && settings.cardShowProgressDetails ? (
               <View style={styles.listIncDec}>
-                <IncDecButtons onIncrement={() => actions.onInc(item)} onDecrement={() => actions.onDec(item)} />
+                <IncDecButtons
+                  disabled={actions.readOnly}
+                  onIncrement={() => actions.onInc(item)}
+                  onDecrement={() => actions.onDec(item)}
+                />
               </View>
             ) : null}
           </View>
@@ -389,7 +407,15 @@ export function GridCell({
       onPress={() => actions.onOpen(item)}
       onLongPress={(e) => actions.onMore(item, longPressRect(e))}
       style={{ width, padding: 2 }}>
-      <View style={[styles.gridCard, { backgroundColor: theme.brush.animeItemBackground, width: width - 4 }]}>
+      <View
+        style={[
+          styles.gridCard,
+          {
+            backgroundColor: theme.brush.animeItemBackground,
+            width: width - 4,
+            borderRadius: settings.roundedAnimeCards ? 6 : 0,
+          },
+        ]}>
         <View style={[styles.gridPoster, { backgroundColor: theme.brush.appBars }]}>
           <RemoteImage uri={item.imageUrl} style={StyleSheet.absoluteFill} />
           <LinearGradient
@@ -400,7 +426,7 @@ export function GridCell({
             style={styles.gridTitleGradient}
           />
 
-          {inList ? (
+          {inList && settings.cardShowProgressDetails ? (
             <View style={[styles.gridStatus, { backgroundColor: 'rgba(0,0,0,0.58)' }]}>
               <View style={styles.gridProgressLine}>
                 <AppText size={theme.fontSize.tiny} weight="medium" color="#fff">
@@ -409,6 +435,7 @@ export function GridCell({
                 <Ripple
                   accessibilityRole="button"
                   accessibilityLabel="Edit watched progress"
+                  disabled={actions.readOnly}
                   onPress={() => actions.onWatchedDialog(item)}
                   style={styles.gridProgress}>
                   <AppText size={theme.fontSize.tiny} weight="medium" color="#fff">
@@ -426,7 +453,7 @@ export function GridCell({
           ) : null}
 
           {!inList && allowAdd ? (
-            <Ripple onPress={() => actions.onAdd(item)} style={styles.gridAddBtn}>
+            <Ripple disabled={actions.readOnly} onPress={() => actions.onAdd(item)} style={styles.gridAddBtn}>
               <BoxedIcon name="add" size={35} glyph={24} />
             </Ripple>
           ) : null}
@@ -456,7 +483,7 @@ export function GridCell({
 export function CompactRow({ item, actions }: { item: LibraryItem; actions: ItemActions }) {
   const theme = useTheme();
   const settings = useSettings();
-  const day = dayAbbrev(item);
+  const day = settings.cardShowAiringInfo ? dayAbbrev(item) : undefined;
   const inList = Boolean(item.inList);
 
   return (
@@ -472,11 +499,19 @@ export function CompactRow({ item, actions }: { item: LibraryItem; actions: Item
           paddingTop: 2,
           paddingBottom: 2,
         }}>
-        <View style={{ backgroundColor: theme.brush.animeItemBackground, elevation: 2 }}>
+        <View
+          style={{
+            backgroundColor: theme.brush.animeItemBackground,
+            elevation: 2,
+            borderRadius: settings.roundedAnimeCards ? 6 : 0,
+            overflow: 'hidden',
+          }}>
           {/* General section — 45dp */}
           <View style={styles.compactSection}>
             <View style={styles.compactMeta}>
-              <AppText size={14}>{item.score != null ? item.score.toFixed(2) : ''}</AppText>
+              {settings.cardShowProgressDetails ? (
+                <AppText size={14}>{item.score != null ? item.score.toFixed(2) : ''}</AppText>
+              ) : null}
               <AppText size={14}>{displayType(item.mediaType) ?? ''}</AppText>
             </View>
 
@@ -495,15 +530,17 @@ export function CompactRow({ item, actions }: { item: LibraryItem; actions: Item
           </View>
 
           {/* Edit section — 45dp */}
-          {inList ? (
+          {inList && settings.cardShowProgressDetails ? (
             <View style={[styles.compactSection, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.brush.appBars }]}>
               <View style={{ flex: 1 }} />
               <Ripple
+                disabled={actions.readOnly}
                 onPress={() => actions.onScoreDialog(item)}
                 style={[styles.compactBox, outlineBox(theme.brush.deepBackground, theme.accentColor), { marginRight: 10 }]}>
                 <AppText>{`${item.myScore ?? 0}/10`}</AppText>
               </Ripple>
               <Ripple
+                disabled={actions.readOnly}
                 onPress={() => actions.onStatusDialog(item)}
                 style={[styles.compactBox, outlineBox(theme.brush.deepBackground, theme.accentColor), { marginRight: 10 }]}>
                 <AppText>
@@ -516,6 +553,7 @@ export function CompactRow({ item, actions }: { item: LibraryItem; actions: Item
                 minWidth={90}
                 height={35}
                 style={{ paddingHorizontal: 5 }}
+                disabled={actions.readOnly}
                 onPress={() => actions.onWatchedDialog(item)}
               />
             </View>
@@ -541,7 +579,7 @@ const styles = StyleSheet.create({
   swipeHintLeft: { left: 2, borderTopLeftRadius: 8, borderBottomLeftRadius: 8 },
   swipeHintRight: { right: 2, borderTopRightRadius: 8, borderBottomRightRadius: 8 },
 
-  listCard: { flex: 1, flexDirection: 'row', elevation: 2 },
+  listCard: { flex: 1, flexDirection: 'row', elevation: 2, overflow: 'hidden' },
   listImageCol: { width: 116, marginLeft: 2, overflow: 'hidden' },
   episodeCount: {
     position: 'absolute',
